@@ -99,8 +99,9 @@ jobs:
         run: |
           npx --yes @anthropic-ai/claude-code@2.1.316 plugin validate .
 
-  # Every .mjs parses, the whole tree type-checks (checkJs over the JSDoc and the inferred types), and the declarations
-  # under types/ are what `npm run types` generates from the library.
+  # Every .mjs parses, the whole tree type-checks (strict), and the compiled JavaScript under skills/ and the declarations under
+  # types/ are what `npm run build` generates from src/. They are committed: the skill is installed from this repository, so
+  # it must carry runnable JavaScript at the same entry points.
   static:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -113,8 +114,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - name: Declarations are up to date
+      - name: Compiled output is up to date
         run: |
-          npm run types
-          git add --intent-to-add types
-          git diff --exit-code -- types
+          npm run build
+          git add --intent-to-add skills types
+          git diff --exit-code -- skills types

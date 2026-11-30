@@ -45,6 +45,14 @@ jobs:
       - name: Install dependencies
         if: steps.plan.outputs.mode != 'none'
         run: npm ci
+      # The package carries the compiled JavaScript and declarations committed from src/; the publish job installs nothing,
+      # so what is built here must be what is committed.
+      - name: Compiled output is what is committed
+        if: steps.plan.outputs.mode != 'none'
+        run: |
+          npm run build
+          git add --intent-to-add skills types
+          git diff --exit-code -- skills types
       - name: Install Chromium
         if: steps.plan.outputs.mode != 'none'
         run: npx playwright install --with-deps chromium

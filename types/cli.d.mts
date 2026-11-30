@@ -1,1 +1,3 @@
-export declare const main: (argv: any, deps?: {}) => Promise<number>;
+export declare const main: (argv: string[], deps?: {
+    fetch?: typeof fetch;
+}) => Promise<number>;

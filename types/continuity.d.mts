@@ -1,3 +1,4 @@
+import type { Dict } from './types.mjs';
 /**
  * Position steps in the window after `markT`. `durationMs` is the measured duration of the motion
  * (estimated from the series when absent). `small` is for micro-interactions (hover, a second click
@@ -6,20 +7,28 @@
  * `longFrames`: [[startMs, durationMs]] of the long frames of the recording. A step in a frame that
  * overlaps one is the long frame (the page's animation clock kept running while its thread was
  * blocked), reported as `long-frame`; only an Animation object that restarted is still a jump there.
- * @param {any} rec a recording from the page tracer
- * @param {number} markT time of the interruption (ms)
- * @param {{ durationMs?: number, small?: boolean, longFrames?: number[][] }} [options]
+ * @param rec a recording from the page tracer
+ * @param markT time of the interruption (ms)
+ * @param options
  */
-export declare const interruptionJumps: (rec: any, markT: number, { durationMs, small, longFrames }?: {
+export declare const interruptionJumps: (rec: Dict, markT: number, { durationMs, small, longFrames }?: {
     durationMs?: number;
     small?: boolean;
     longFrames?: number[][];
-}) => any[];
-export declare const markCadence: (rec: any, markT: any) => {
+}) => {
+    label: string;
+    prop: string;
+    delta: number;
+    from: number;
+    to: number;
+    atMs: number;
+    evidence: string;
+}[];
+export declare const markCadence: (rec: Dict, markT: number) => {
     median: number;
     max: number;
-};
-export declare const restartUnfollowed: (rec: any, markT: any) => {
+} | null;
+export declare const restartUnfollowed: (rec: Dict, markT: number) => {
     median: number;
     max: number;
-};
+} | null;

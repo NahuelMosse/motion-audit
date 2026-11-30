@@ -48,5 +48,5 @@ test('audit(page) refuses a page whose Playwright cannot remove the tracer it in
   const old = { goto: async () => {}, url: () => 'http://127.0.0.1:1/', context: () => ({}), addInitScript: async (script) => { calls.push(String(script)); } };
   await assert.rejects(() => audit(old, {}), /needs Playwright 1\.59 or later/);
   assert.equal(calls.length, 1, 'only the probe was added');
-  assert.equal(calls[0], '() => {}', 'the tracer was never added');
+  assert.equal(calls[0].replace(/\s+/g, ''), '()=>{}', 'the tracer was never added');
 });

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The library is written in strict TypeScript under `src/` and compiled by `npm run build` into
+  `skills/motion-audit/scripts/lib/` (JavaScript) and `types/` (declarations). Both are committed, so the installed
+  skill and the npm package run the same entry points on Node 22.12 or later; CI and the release workflow fail when
+  they are not what `npm run build` produces. No behavior change.
+
 ## 1.1.0
 
 - CLI: without a URL the audit takes `APP_URL`; a page on the internet that answers a bot wall or an error page
