@@ -58,8 +58,8 @@
     "test:browser": "node --test --test-concurrency=1 test/cli.test.mjs test/detection.test.mjs test/fixtures.test.mjs test/package-install.test.mjs test/interact-safety.test.mjs test/readme-example.test.mjs test/redirect.test.mjs",
     "fixtures": "node test/helpers/fixture-runs.mjs 3",
     "lint": "node .github/scripts/check-syntax.mjs",
-    "typecheck": "tsc -p tsconfig.json",
-    "types": "tsc -p tsconfig.types.json"
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
     "@playwright/test": "^1.59",

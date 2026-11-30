@@ -140,6 +140,8 @@ node test/helpers/fixture-runs.mjs 3      # every fixture three times: identical
 MA_SHARD=2/6 npm run test:browser         # one slice of the browser tests (CI runs the slices in parallel jobs)
 ```
 
+The source is TypeScript under `src/`. `npm run build` compiles it into `skills/motion-audit/scripts/lib/` and `types/`; commit the result with the source (CI checks that it is current). The tests run against the compiled files, so build before running them after a change.
+
 ## License
 
 MIT. See [NOTICES.md](skills/motion-audit/NOTICES.md) for credits.

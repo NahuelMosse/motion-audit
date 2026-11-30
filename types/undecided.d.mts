@@ -1,12 +1,16 @@
-export declare const undecidedOf: (el: any, later: any) => any[];
-export declare const clickRows: (label: any, first: any, unconfirmed: any, reruns: any) => any[];
-export declare const clickRerun: (measure: any, reruns: any) => () => Promise<any>;
-export declare const confirmToggle: (r: any, again: any) => any;
-export declare const toggleRow: (r: any) => {
+import type { Dict } from './types.mjs';
+export declare const undecidedOf: (el: Dict, later: (Dict | null)[]) => Dict[];
+export declare const clickRows: (label: string, first: Dict, unconfirmed: string[], reruns: Dict[]) => (Dict & {
+    kind: string;
+    element: string;
+})[];
+export declare const clickRerun: (measure: (retries?: number) => Promise<Dict>, reruns: Dict[]) => () => Promise<Dict | null>;
+export declare const confirmToggle: (r: Dict, again: Dict[]) => Dict;
+export declare const toggleRow: (r: Dict) => {
     kind: string;
     check: string;
     element: any;
     key: string;
     detail: string;
     cadence: any;
-};
+} | null;
