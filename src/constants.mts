@@ -32,7 +32,10 @@ export const WAIT_FOR_TIMEOUT_MS = 15000;
 // The first load of a URL waits this long for hydration and for client-side redirects; later loads
 // of the same URL (probes reload the page) wait RELOAD_WAIT_MS.
 export const HYDRATION_WAIT_MS = 800;
+// A reload of a URL that was already loaded and checked ends as soon as the DOM has been still for RELOAD_QUIET_MS,
+// and at the latest after RELOAD_WAIT_MS.
 export const RELOAD_WAIT_MS = 250;
+export const RELOAD_QUIET_MS = 100;
 // Calibration holds the pointer over the probe button, and off it, for this long per step.
 export const CALIBRATION_STEP_MS = 150;
 // Controls that show up later than this after a load are not "late": the audit waits this long
