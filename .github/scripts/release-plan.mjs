@@ -21,8 +21,14 @@ export function tagTarget({ publishedHere, sha, gitHead, commitExists, packedSha
   if (publishedHere) return { sha };
   if (!gitHead) return { warning: 'npm records no gitHead for this version: not tagging it, tag the commit it was published from by hand' };
   if (!commitExists) return { warning: `npm records gitHead ${gitHead} for this version, which is not in this repository: not tagging it` };
-  if (!packedShasum || !publishedShasum) return { warning: `could not compare the tarball of ${gitHead} with the one on npm (packed ${packedShasum ?? 'nothing'}, npm ${publishedShasum ?? 'nothing'}): not tagging it` };
-  if (packedShasum !== publishedShasum) return { warning: `packing ${gitHead} gives ${packedShasum} but npm has ${publishedShasum} for this version: it was published from a tree that differs from that commit (a dirty tree?), not tagging it` };
+  if (!packedShasum || !publishedShasum)
+    return {
+      warning: `could not compare the tarball of ${gitHead} with the one on npm (packed ${packedShasum ?? 'nothing'}, npm ${publishedShasum ?? 'nothing'}): not tagging it`,
+    };
+  if (packedShasum !== publishedShasum)
+    return {
+      warning: `packing ${gitHead} gives ${packedShasum} but npm has ${publishedShasum} for this version: it was published from a tree that differs from that commit (a dirty tree?), not tagging it`,
+    };
   return { sha: gitHead };
 }
 
@@ -67,10 +73,13 @@ export function planRelease({ env, name, version, pluginVersion, view, pack, tag
       if (tagExists(tag)) log.push(`${tag} already exists`);
       else {
         const publishedHere = output.mode === 'publish';
-        const gitHead = publishedHere ? '' : view(`${name}@${version}`, 'gitHead') ?? '';
+        const gitHead = publishedHere ? '' : (view(`${name}@${version}`, 'gitHead') ?? '');
         const commitExists = Boolean(gitHead) && commitInRepo(gitHead);
         const target = tagTarget({
-          publishedHere, sha, gitHead, commitExists,
+          publishedHere,
+          sha,
+          gitHead,
+          commitExists,
           packedShasum: commitExists ? pack(gitHead) : null,
           publishedShasum: commitExists ? view(`${name}@${version}`, 'dist.shasum') || null : null,
         });
@@ -89,7 +98,16 @@ function main() {
   const { name, version } = json('package.json');
   let plan;
   try {
-    plan = planRelease({ env: process.env, name, version, pluginVersion: json('.claude-plugin/plugin.json').version, view, pack: packShasumAt, tagExists, commitInRepo });
+    plan = planRelease({
+      env: process.env,
+      name,
+      version,
+      pluginVersion: json('.claude-plugin/plugin.json').version,
+      view,
+      pack: packShasumAt,
+      tagExists,
+      commitInRepo,
+    });
   } catch (error) {
     if (error instanceof PlanError) fail(error.message);
     throw error;
@@ -105,7 +123,11 @@ function main() {
 // Any other failure (registry down) must not pass as "not published".
 function view(spec, field) {
   try {
-    return execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['view', spec, field], { encoding: 'utf8', shell: process.platform === 'win32', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    return execFileSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['view', spec, field], {
+      encoding: 'utf8',
+      shell: process.platform === 'win32',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim();
   } catch (error) {
     if (String(error.stderr).includes('E404')) return null;
     throw error;
@@ -129,7 +151,12 @@ export function packShasumAt(sha, { git: runGit = git, run = execFileSync } = {}
   const dir = mkdtempSync(join(tmpdir(), 'release-pack-'));
   try {
     if (runGit(['worktree', 'add', '--detach', dir, sha]) === null) return null;
-    const out = run(process.platform === 'win32' ? 'npm.cmd' : 'npm', PACK_ARGS, { cwd: dir, encoding: 'utf8', shell: process.platform === 'win32', stdio: ['ignore', 'pipe', 'ignore'] });
+    const out = run(process.platform === 'win32' ? 'npm.cmd' : 'npm', PACK_ARGS, {
+      cwd: dir,
+      encoding: 'utf8',
+      shell: process.platform === 'win32',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
     return JSON.parse(out)[0]?.shasum ?? null;
   } catch {
     return null;
@@ -140,7 +167,11 @@ export function packShasumAt(sha, { git: runGit = git, run = execFileSync } = {}
 }
 
 function git(args) {
-  try { return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); } catch { return null; }
+  try {
+    return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  } catch {
+    return null;
+  }
 }
 
 function fail(message) {

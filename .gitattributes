@@ -1,2 +1,6 @@
 * text=auto eol=lf
 *.png binary
+
+# Compiled by tsc from src/; the sources are the .mts files.
+skills/motion-audit/scripts/lib/*.mjs linguist-generated
+types/*.d.mts linguist-generated

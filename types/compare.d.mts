@@ -1,19 +1,19 @@
+import type { Report } from './types.mjs';
 /**
  * Reads a report.json and checks its schema version.
- * @param {string} file
- * @returns {import('./audit.mjs').Report}
+ * @param file
  */
-export declare const readReport: (file: string) => import('./audit.mjs').Report;
+export declare const readReport: (file: string) => Report;
 /**
  * One line per control present in both reports and gesture; controls are paired by label.
- * @param {import('./audit.mjs').Report} ref
- * @param {import('./audit.mjs').Report} mine
+ * @param ref
+ * @param mine
  */
-export declare const compareReports: (ref: import('./audit.mjs').Report, mine: import('./audit.mjs').Report) => {
-    lines: any[];
+export declare const compareReports: (ref: Report, mine: Report) => {
+    lines: string[];
     differ: number;
     total: number;
-    added: import("./audit.mjs").Finding[];
-    gone: import("./audit.mjs").Finding[];
+    added: import("./types.mjs").Finding[];
+    gone: import("./types.mjs").Finding[];
 };
-export declare const baselineIds: (report: any) => Set<any>;
+export declare const baselineIds: (report: Report) => Set<string>;

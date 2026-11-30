@@ -136,9 +136,11 @@ npx playwright install chromium
 npm run test:unit                         # pure and quick, no browser
 npm run test:browser                      # fixtures, CLI and safety tests in Chromium
 npm test                                  # both
-node test/helpers/fixture-runs.mjs 3      # every fixture three times: identical findings, equal to the golden file
+npm run fixtures                          # every fixture three times: identical findings, equal to the golden file
 MA_SHARD=2/6 npm run test:browser         # one slice of the browser tests (CI runs the slices in parallel jobs)
 ```
+
+The source is TypeScript under `src/`. `npm run build` compiles it into `skills/motion-audit/scripts/lib/` and `types/`; commit the result with the source (CI checks that it is current). The tests run against the compiled files, so build before running them after a change. The tests are TypeScript (`test/**/*.mts`), run by Node's type stripping and checked by `npm run typecheck`.
 
 ## License
 

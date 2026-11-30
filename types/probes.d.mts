@@ -1,135 +1,41 @@
-export declare const denied: (handle: any) => any;
-export declare const sparsity: (motion: any) => number;
-export declare const reachablePoint: (proxy: any) => Promise<any>;
-export declare const auditElement: (ctx: any, original: any, label: any, { hoverOnly }?: {
+import type { ElementHandle } from 'playwright';
+import type { Dict, Page } from './types.mjs';
+type Handle = ElementHandle<any>;
+type Cadence = {
+    median: number;
+    max: number;
+} | null;
+export declare const denied: (handle: Handle) => Promise<string | null>;
+export declare const sparsity: (motion: any[]) => number;
+export declare const reachablePoint: (proxy: Handle) => Promise<any>;
+export declare const auditElement: (ctx: Dict, original: Handle, label: string, { hoverOnly }?: {
     hoverOnly?: boolean;
-}) => Promise<{
-    skipped: string;
-    el?: undefined;
-} | {
-    skipped?: undefined;
-    el: {
-        label: any;
-        kind: any;
-        selected: any;
-        transition: {
-            properties: any;
-            durations: number[];
-            easings: any;
-        };
-        moments: {};
-        long: any[];
-        pressMode: string;
-        hoverOnly: boolean;
-    };
-}>;
-export declare const eligibleToggles: (page: any) => Promise<{
-    eligible: any[];
-    skipped: any[];
-}>;
-export declare const probeToggle: (ctx: any, index: any) => Promise<{
-    label: any;
-    dur?: undefined;
-    jumps?: undefined;
-    sightings?: undefined;
-    coverage?: undefined;
-    unsure?: undefined;
-    cadence?: undefined;
-    dense?: undefined;
-} | {
-    label: any;
-    dur: number;
-    jumps: any[];
-    sightings: {
-        label: any;
-        prop: any;
-        dense: boolean;
-        cadence: any;
+}) => Promise<Dict>;
+export declare const eligibleToggles: (page: Page) => Promise<{
+    eligible: number[];
+    skipped: {
+        index: number;
+        reason: string;
     }[];
-    coverage: {
-        ran: boolean;
-        mark: any;
-        moves: any[];
-    };
-    unsure: any;
-    cadence: any;
-    dense: boolean;
 }>;
-export declare const jumpSightingsOf: (moved: any) => any;
-export declare const clickUnsure: (moved: any) => any;
-export declare const frameCadence: (rec: any, from?: number) => {
-    median: number;
-    max: number;
-};
-export declare const recordingCadence: (rec: any) => {
-    median: number;
-    max: number;
-};
-declare const pageAttempt: (ctx: any, selector: any, interrupt: any) => {
-    (trace: any): Promise<{
-        missing: string;
-        from?: undefined;
-        loaf?: undefined;
-        rec?: undefined;
-    } | {
-        missing?: undefined;
-        from: any;
-        loaf: any;
-        rec: any;
-    }>;
-    release: () => void;
-    press: () => Promise<boolean>;
-};
-export declare const clickMeasurer: (ctx: any, selector: any, interrupt: any, makeAttempt?: typeof pageAttempt) => {
-    (retries?: number): Promise<{
-        missing: string;
-        from?: undefined;
-        loaf?: undefined;
-        rec?: undefined;
-    } | {
-        missing?: undefined;
-        from: any;
-        loaf: any;
-        rec: any;
-    } | {
-        moved: any;
-        long: any;
-        unsure: any;
-        cadence: {
-            median: number;
-            max: number;
-        };
-        coverage: {
-            ran: boolean;
-            mark: any;
-            moves: any;
-        };
-        jumpSightings: any;
-        jumps: any;
-        layout: any;
-        interrupt: any[];
-        interruptUnsure: {
-            median: number;
-            max: number;
-        };
-        interruptSightings: {
-            label: any;
-            prop: any;
-            dense: boolean;
-            cadence: {
-                median: number;
-                max: number;
-            };
-        }[];
-        mounted: any;
-    }>;
+export declare const probeToggle: (ctx: Dict, index: number) => Promise<Dict>;
+export declare const jumpSightingsOf: (moved: Dict[]) => any[];
+export declare const clickUnsure: (moved: Dict[]) => any;
+export declare const frameCadence: (rec: Dict | null | undefined, from?: number) => Cadence;
+export declare const recordingCadence: (rec: Dict) => Cadence;
+export declare const clickMeasurer: (ctx: Dict, selector: string, interrupt: boolean, makeAttempt?: (ctx: Dict, selector: string, interrupt: boolean) => any) => {
+    (retries?: number): Promise<any>;
     presses: () => number;
-    restore: () => Promise<boolean>;
+    restore: () => Promise<any>;
 };
-export declare const reducedPass: (ctx: any, targets: any) => Promise<{
+export declare const reducedPass: (ctx: Dict, targets: {
+    path: string;
+    real: boolean;
+    label: string;
+}[]) => Promise<{
     per: Map<any, any>;
-    hidden: any;
-    infinite: any;
+    hidden: string[];
+    infinite: string[];
 }>;
-export declare const contactSheet: (ctx: any, selector: any, out: any) => Promise<string>;
+export declare const contactSheet: (ctx: Dict, selector: string, out: string) => Promise<string | null>;
 export {};

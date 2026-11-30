@@ -1,0 +1,557 @@
+// audit(pageOrUrl, options): the whole run. Returns the report (schemaVersion 1).
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import {
+  CONFIRM_MAJORITY,
+  CONFIRM_RUNS,
+  DEFAULT_MAX_ELEMENTS,
+  FRAME_NOISE_FACTOR,
+  INTERACTIVE,
+  LONG_FRAME_MS,
+  MIN_PLAYWRIGHT,
+  NAVIGATION_SETTLE_MS,
+  MAX_TOGGLES,
+  NOISY_UNATTRIBUTED_MS,
+  ENV_NOISE_MIN_ELEMENTS,
+  RECOUNT_AFTER_MS,
+  SCHEMA_VERSION,
+  SCROLL_STEP_MS,
+  SCROLL_STEP_PX,
+  SCROLL_TAIL_MS,
+  TOGGLE,
+  VIEWPORT,
+} from './constants.mjs';
+import { UsageError } from './args.mjs';
+import {
+  AuditError,
+  TRACER_CONFIG,
+  createPixelComparer,
+  calibrateFrames,
+  idleFrameNoise,
+  createPseudoStates,
+  describeLong,
+  load,
+  longFramesBetween,
+  sameLocation,
+  setUnattributedLimit,
+  unattributedLimit,
+} from './browser.mjs';
+import { baselineIds, readReport } from './compare.mjs';
+import { finalize, loadConfig, validateConfig } from './config.mjs';
+import { inconsistencies, judgeElement } from './judge.mjs';
+import { devSignals, cssPath, describeElement, hasReducedMotionRule, invisibleContent, reachability, scrollPass, ungatedHoverMotion } from './page-scripts.mjs';
+import { tracer } from './page-tracer.mjs';
+import { clickRerun, clickRows, confirmToggle, toggleRow, undecidedOf } from './undecided.mjs';
+import { loadPlaywright } from './playwright.mjs';
+import { auditElement, clickMeasurer, contactSheet, eligibleToggles, probeToggle, reducedPass } from './probes.mjs';
+import type { AuditOptions, Coverage, Dict, Page, Report } from './types.mjs';
+
+const SCROLL_OPTIONS = { step: SCROLL_STEP_PX, stepMs: SCROLL_STEP_MS, tail: SCROLL_TAIL_MS, maxScrollers: 5 };
+const MAX_SKIP_EXAMPLES = 3;
+
+// Flaky aspects of a measurement are kept only when most of CONFIRM_RUNS runs agree. The re-measures stop as soon as every
+// flagged aspect has its majority, unless one is `unresolved`: the undecided rows are built from all the re-measures.
+const confirm = async (first: Dict, aspects: Record<string, (r: Dict) => boolean>, rerun: () => Promise<Dict | null>) => {
+  const flagged = Object.entries(aspects).filter(([, has]) => has(first));
+  if (!flagged.length) return [];
+  const later: (Dict | null)[] = [];
+  const confirmed = () =>
+    !flagged.some(([name]) => name === 'unresolved') && flagged.every(([, has]) => 1 + later.filter((r) => r && has(r)).length >= CONFIRM_MAJORITY);
+  for (let i = 1; i < CONFIRM_RUNS && !confirmed(); i++) later.push(await rerun());
+  for (const [name, has] of flagged) {
+    const hits = 1 + later.filter((r) => r && has(r)).length;
+    if (hits < CONFIRM_MAJORITY) first.unconfirmed = [...(first.unconfirmed ?? []), name];
+  }
+  return later;
+};
+
+const unresolvedMoves = (el: Dict) =>
+  Object.entries<Dict>(el.moments).flatMap(([moment, d]) =>
+    d.motion.flatMap((e: Dict) =>
+      e.moves.filter((m: Dict) => m.unresolved > 0 && !m.jumps.length).map((m: Dict) => ({ moment, label: e.label, prop: m.prop, cadence: m.cadence })),
+    ),
+  );
+const jumpKeys = (el: Dict) =>
+  Object.entries<Dict>(el.moments).flatMap(([m, d]) =>
+    d.motion.flatMap((e: Dict) => e.moves.flatMap((mv: Dict) => mv.jumps.map(() => `${m}|${e.label}|${mv.prop}`))),
+  );
+// Long frames are confirmed per gesture: a frame that shows up in the press of one run and in the
+// focus of the next is two borderline frames, not one confirmed long frame.
+const elementAspects = (first: Dict): Record<string, (r: Dict) => boolean> => ({
+  ...Object.fromEntries([...new Set(first.long.map((l: Dict) => l.moment))].map((m) => [`long:${m}`, (e: Dict) => e.long.some((l: Dict) => l.moment === m)])),
+  interrupt: (e: Dict) => (e.interrupt?.length ?? 0) > 0,
+  jump: (e: Dict) => jumpKeys(e).length > 0,
+  // A step the frames could not judge: the re-measures decide whether it is ruled out or stays undecided.
+  unresolved: (e: Dict) => unresolvedMoves(e).length > 0,
+});
+const dropUnconfirmed = (el: Dict) => {
+  for (const name of el.unconfirmed ?? []) {
+    if (name.startsWith('long:')) el.long = el.long.filter((l: Dict) => l.moment !== name.slice(5));
+    if (name === 'interrupt') el.interrupt = [];
+    if (name === 'jump') for (const d of Object.values<Dict>(el.moments)) for (const e of d.motion) for (const m of e.moves) m.jumps = [];
+  }
+  delete el.unconfirmed;
+};
+
+const resolveConfig = (c: string | object | undefined) => (c && typeof c === 'object' ? validateConfig(c, 'config option') : loadConfig(c));
+
+const describeLongFrames = (long: { duration: number; scripts?: Dict[] }[]) => {
+  const { frames, culprit } = describeLong(long);
+  return `${frames.length} frame${frames.length > 1 ? 's' : ''} over ${LONG_FRAME_MS} ms (${frames.slice(0, 5).join(', ')} ms), ${culprit}`;
+};
+
+// What an audit holds open: a browser it launched, or a caller's page it must leave as it found it.
+interface Session {
+  browser: any;
+  context: any;
+  page: any;
+  url: string;
+  initScript: any;
+  throttle: any;
+  pixels: any;
+  pseudo: any;
+}
+
+const CHROMIUM_MISSING = /Executable doesn't exist/;
+
+// Launches Chromium, turning Playwright's missing-browser error into the command that fixes it.
+const launchChromium = async (chromium: any) => {
+  try {
+    return await chromium.launch();
+  } catch (e) {
+    if (CHROMIUM_MISSING.test((e as Error).message))
+      throw new AuditError('Chromium is not installed for Playwright: run `npx playwright install chromium` and try again');
+    throw e;
+  }
+};
+
+const openSession = async (pageOrUrl: string | Page, o: AuditOptions, isPage: boolean): Promise<Session> => {
+  const session: Session = { browser: null, context: null, page: null, url: '', initScript: null, throttle: null, pixels: null, pseudo: null };
+  if (isPage) {
+    const page: any = pageOrUrl;
+    session.page = page;
+    session.context = page.context();
+    session.url = o.url ?? page.url();
+    if (!session.url || session.url === 'about:blank') throw new AuditError('the page has not been navigated: pass options.url or call page.goto() first');
+    // Before Playwright 1.59 addInitScript returns nothing and a script cannot be removed: find out with an empty
+    // one (harmless if left behind) before the tracer is added.
+    const probe = await page.addInitScript(() => {});
+    if (typeof probe?.dispose !== 'function')
+      throw new AuditError(
+        `audit(page) needs Playwright ${MIN_PLAYWRIGHT.join('.')} or later: the page's Playwright cannot remove the tracer it installs (addInitScript returned no Disposable). Upgrade it, or pass a URL`,
+      );
+    await probe.dispose();
+    session.initScript = await page.addInitScript(tracer, TRACER_CONFIG);
+  } else {
+    session.url = pageOrUrl as string;
+    session.browser = await launchChromium(loadPlaywright().chromium);
+    session.context = await session.browser.newContext({
+      viewport: VIEWPORT,
+      deviceScaleFactor: 1,
+      ...(o.storageState ? { storageState: o.storageState } : {}),
+    });
+    await session.context.addInitScript(tracer, TRACER_CONFIG);
+    session.page = await session.context.newPage();
+  }
+  return session;
+};
+
+const closeSession = async ({ browser, page, initScript, throttle, pixels, pseudo }: Session) => {
+  await pixels?.close();
+  if (browser) {
+    await browser.close();
+    return;
+  }
+  await pseudo?.detach();
+  // The page belongs to the caller: leave it as it was found.
+  if (throttle) {
+    await throttle.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => {});
+    await throttle.detach().catch(() => {});
+  }
+  await initScript?.dispose().catch(() => {});
+  await page.evaluate(() => window.__mt?.dispose?.()).catch(() => {});
+};
+
+// Frame noise of this machine and page, measured once per audit: frames with no application script count as long only above it.
+const calibrateNoise = async (context: any, page: any, notes: string[]) => {
+  const noise = Math.max(await calibrateFrames(context), await idleFrameNoise(page));
+  const unattributedMs = Math.max(noise >= LONG_FRAME_MS ? NOISY_UNATTRIBUTED_MS : LONG_FRAME_MS, Math.ceil(noise * FRAME_NOISE_FACTOR));
+  setUnattributedLimit(page, unattributedMs);
+  if (unattributedMs > LONG_FRAME_MS)
+    notes.push(
+      `this machine or page is noisy (frames of ${Math.round(noise)} ms with nothing happening): frames with no application script count only above ${unattributedMs} ms`,
+    );
+};
+
+/**
+ * Audits the motion of a page: hover, press and focus feedback, transitions, scroll, long frames and reduced motion.
+ * @param pageOrUrl a URL, or a Playwright page that has already been navigated
+ * @param o
+ */
+export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Promise<Report> => {
+  const isPage = typeof pageOrUrl === 'object' && pageOrUrl !== null && typeof pageOrUrl.goto === 'function';
+  const config = resolveConfig(o.config);
+  const baseline = o.baseline ? (typeof o.baseline === 'string' ? baselineIds(readReport(o.baseline)) : new Set(o.baseline)) : new Set();
+  const out = resolve(o.out ?? mkdtempSync(join(tmpdir(), 'motion-audit-')));
+  mkdirSync(out, { recursive: true });
+  const max = o.max ?? DEFAULT_MAX_ELEMENTS;
+
+  const session = await openSession(pageOrUrl, o, isPage);
+  const { context, page, url } = session;
+  const notes: string[] = [];
+  try {
+    if (o.cpu! > 1) {
+      session.throttle = await context.newCDPSession(page);
+      await session.throttle.send('Emulation.setCPUThrottlingRate', { rate: o.cpu });
+    }
+    const loadOptions = { waitFor: o.waitFor, allowRedirect: Boolean(o.allowRedirect) };
+    const first = await load(page, url, loadOptions);
+    const landed = first.landed;
+    if (first.redirected) notes.push(`${url} redirected to ${landed}`);
+    const pseudo = await createPseudoStates(context, page);
+    session.pseudo = pseudo;
+    const pixels = await createPixelComparer(context);
+    session.pixels = pixels;
+    await calibrateNoise(context, page, notes);
+    const ctx = { page, context, pseudo, pixels, url, interact: Boolean(o.interact), loadOptions, notes };
+    const devServer = await page.evaluate(devSignals);
+    if (devServer.length)
+      notes.push(
+        `development build detected (${devServer.join(', ')}): long frames are reported as warnings; audit a production build (next start, vite preview) for them to count`,
+      );
+    const loafSupported = await page.evaluate(() => window.__mt.loafSupported);
+    const raw: (Dict & { kind: string; element: string })[] = [];
+    const add = (kind: string, element: string, detail: string, key: string) => raw.push({ kind, element, detail, key });
+    const coverage: Coverage = { candidates: 0, audited: 0, errored: 0, skipped: {}, max, toggles: { candidates: 0, probed: 0, skipped: {} } };
+    const skip = (reason: string, example?: string) => {
+      coverage.skipped[reason] ??= { count: 0, examples: [] };
+      const s = coverage.skipped[reason];
+      s.count++;
+      if (example && s.examples.length < MAX_SKIP_EXAMPLES) s.examples.push(example);
+    };
+
+    // Scroll the page end to end: entrances, long frames, content that stays invisible.
+    const scrollOnce = async () => {
+      const r = await page.evaluate(scrollPass, SCROLL_OPTIONS);
+      return { ...r, long: longFramesBetween(r.loaf, 0, Infinity, unattributedLimit(page)) };
+    };
+    let scroll = await scrollOnce();
+    if (scroll.long.length) {
+      let hits = 1;
+      for (let i = 1; i < CONFIRM_RUNS && hits < CONFIRM_MAJORITY; i++) if ((await scrollOnce()).long.length) hits++;
+      if (hits < CONFIRM_MAJORITY) scroll = { ...scroll, long: [] };
+    }
+    const hiddenNormally = new Set(await page.evaluate(invisibleContent));
+
+    // Controls.
+    const controlsLoad = await load(page, url, loadOptions);
+    const findHandles = async () =>
+      o.only?.length
+        ? (
+            await Promise.all(
+              o.only.map(async (s: string) => {
+                try {
+                  return await page.$$(s);
+                } catch (e) {
+                  throw new UsageError(`--only "${s}" is not a valid selector: ${(e as Error).message.split('\n')[0]}`);
+                }
+              }),
+            )
+          ).flat()
+        : page.$$(INTERACTIVE);
+    const handles = await findHandles();
+    coverage.candidates = handles.length;
+    const elements: Dict[] = [];
+    const targets = [];
+    const labels = new Map();
+    const seenPaths = new Set();
+    let navigated = false;
+    for (const h of handles) {
+      if (navigated) {
+        skip('page navigated during the audit');
+        continue;
+      }
+      if (elements.length >= max) {
+        skip(`beyond --max ${max}`);
+        continue;
+      }
+      let label: any;
+      try {
+        const reach = await h.evaluate(reachability);
+        label = await h.evaluate(describeElement);
+        if (reach.state === 'skip') {
+          skip(reach.reason, label);
+          continue;
+        }
+        const path = await h.evaluate(cssPath);
+        if (seenPaths.has(path)) {
+          coverage.candidates--;
+          continue;
+        }
+        seenPaths.add(path);
+        const n = (labels.get(label) ?? 0) + 1;
+        labels.set(label, n);
+        const unique = n > 1 ? `${label} (${n})` : label;
+        const result = await auditElement(ctx, h, unique, { hoverOnly: reach.state === 'hover-only' });
+        if (result.skipped) {
+          skip(result.skipped, label);
+          continue;
+        }
+        const { el } = result;
+        const later = await confirm(el, elementAspects(el), async () => {
+          const again = await auditElement(ctx, h, unique, { hoverOnly: reach.state === 'hover-only' });
+          return again.el ?? null;
+        });
+        el.undecided = undecidedOf(el, later);
+        dropUnconfirmed(el);
+        el.path = path;
+        el.real = el.pressMode === 'real';
+        elements.push(el);
+        targets.push({ path, real: el.real, label });
+        if (o.interact && !sameLocation(page.url(), landed)) {
+          navigated = true;
+          notes.push(`interacting with ${label} navigated to ${page.url()}: audit stopped there; the controls after it were not audited`);
+          await load(page, url, loadOptions);
+        }
+      } catch (e) {
+        if (o.interact && /context was destroyed|navigat/i.test((e as Error).message)) await page.waitForTimeout(NAVIGATION_SETTLE_MS);
+        if (o.interact && !sameLocation(page.url(), landed)) {
+          // A gesture navigated (a link that routes on mousedown): not an error of the control.
+          navigated = true;
+          notes.push(`interacting with ${label ?? 'a control'} navigated to ${page.url()}: audit stopped there; the controls after it were not audited`);
+          skip('page navigated during the audit');
+          await load(page, url, loadOptions);
+          continue;
+        }
+        coverage.errored++;
+        skip('error', `${label ?? 'element'}: ${(e as Error).message.split('\n')[0].slice(0, 90)}`);
+      }
+    }
+    coverage.audited = elements.length;
+
+    // Controls that arrive later than the first count are not covered: say so instead of reporting "N of N".
+    {
+      const age = Date.now() - controlsLoad.loadedAt;
+      if (!navigated && age < RECOUNT_AFTER_MS) await page.waitForTimeout(RECOUNT_AFTER_MS - age);
+      const now = navigated ? handles.length : (await findHandles()).length;
+      coverage.late = Math.max(0, now - handles.length);
+      if (coverage.late)
+        notes.push(
+          `${coverage.late} controls appeared after the audit counted ${handles.length}: the page renders late, so the audit is incomplete. Re-run with --wait-for <selector of a late control>`,
+        );
+    }
+
+    const css = await page.evaluate(ungatedHoverMotion);
+    const reducedRule = await page.evaluate(hasReducedMotionRule);
+
+    // Toggles are clicked for real, so only with --interact.
+    const toggles = [];
+    if (o.interact && !navigated) {
+      await load(page, url, loadOptions);
+      const { eligible, skipped } = await eligibleToggles(page);
+      coverage.toggles.candidates = eligible.length + skipped.length;
+      for (const s of skipped) coverage.toggles.skipped[s.reason] = (coverage.toggles.skipped[s.reason] ?? 0) + 1;
+      for (const index of eligible.slice(0, MAX_TOGGLES)) {
+        let r = await probeToggle(ctx, index);
+        if (!r.label) continue;
+        if (r.jumps.length) {
+          const again = [await probeToggle(ctx, index), await probeToggle(ctx, index)];
+          r = confirmToggle(r, again);
+        }
+        coverage.toggles.probed++;
+        toggles.push(r);
+        if (r.jumps.length) {
+          const top = [...new Map<string, Dict>(r.jumps.map((j: Dict) => [j.label, j])).values()]
+            .slice(0, 3)
+            .map((j: Dict) => `${j.label} ${j.prop} ${j.from} -> ${j.to} in one frame (${j.direction}, ${j.delta})`)
+            .join('; ');
+          add('not-interruptible', r.label, `reversed part-way through its ${r.dur} ms motion the animation restarts instead of continuing: ${top}`, 'toggle');
+        }
+        const undecided = toggleRow(r);
+        if (undecided) raw.push(undecided);
+        if (!sameLocation(page.url(), landed)) {
+          notes.push(`toggling ${r.label} navigated to ${page.url()}: toggle probing stopped`);
+          break;
+        }
+      }
+      if (eligible.length > MAX_TOGGLES) coverage.toggles.skipped[`beyond ${MAX_TOGGLES} toggles`] = eligible.length - MAX_TOGGLES;
+    } else coverage.toggles.skipped['observe-only (use --interact)'] = coverage.toggles.candidates = (await page.$$(TOGGLE)).length;
+
+    // --click <selector>
+    let click = null;
+    if (o.click) {
+      const measure = clickMeasurer(ctx, o.click, o.interrupt!);
+      let r = await measure();
+      if (r.missing) {
+        add('click-target', o.click, `${o.click} ${r.missing}`, 'target');
+        await measure.restore();
+      } else {
+        const label = `click ${o.click}`;
+        const holder: Dict = { long: r.long, jumps: r.jumps, interrupt: r.interrupt };
+        const reruns: Dict[] = [];
+        const later = await confirm(
+          holder,
+          { long: (x: Dict) => x.long.length > 0, jump: (x: Dict) => x.jumps.length > 0, interrupt: (x: Dict) => x.interrupt.length > 0 },
+          clickRerun(measure, reruns),
+        );
+        const undecidedRows = clickRows(label, r, holder.unconfirmed ?? [], reruns);
+        for (const name of holder.unconfirmed ?? []) r = { ...r, [name === 'jump' ? 'jumps' : name]: [] };
+        // Back to the state the target started in when the presses ended odd (a retry is one press).
+        const restored = await measure.restore();
+        click = {
+          selector: o.click,
+          moved: r.moved.length,
+          mounted: r.mounted,
+          cadence: r.cadence,
+          long: r.long,
+          interrupt: r.interrupt,
+          presses: measure.presses(),
+          remeasures: later.length,
+          restored,
+        };
+        raw.push(...undecidedRows);
+        if (r.jumps.length)
+          add(
+            'jump',
+            label,
+            `${r.jumps
+              .slice(0, 4)
+              .map((j: Dict) => `${j.label} ${j.prop} jumps ${j.size} at ${j.atMs} ms`)
+              .join('; ')}${r.jumps.length > 4 ? ` (+${r.jumps.length - 4} more)` : ''}`,
+            'click',
+          );
+        for (const l of r.layout)
+          add(
+            'layout-animated',
+            label,
+            `${l.label} animates its ${l.prop === 'layoutWidth' ? 'width' : 'height'} over ${l.durationMs} ms`,
+            `${l.label} ${l.prop}`,
+          );
+        if (r.long.length) add('long-frame', label, `during the transition: ${describeLongFrames(r.long)}`, 'click');
+        if (r.interrupt.length)
+          add(
+            'interrupt-jump',
+            label,
+            `second click: ${r.interrupt
+              .slice(0, 4)
+              .map((j: Dict) => `${j.label} ${j.prop}`)
+              .join(', ')} jump`,
+            'click',
+          );
+      }
+    }
+
+    const sheets: (string | null)[] = [];
+    for (const s of o.frames ?? []) sheets.push(await contactSheet(ctx, s, out));
+    const reduced = await reducedPass(ctx, targets);
+    for (const el of elements) el.reduced = reduced.per.get(el.path);
+
+    // Frames no application script explains, in many unrelated controls, are the machine's: a page that janks does
+    // so in its own scripts and in the controls that run them. The calibration at the start cannot see a noisy
+    // phase that comes later.
+    const unattributed = (l: Dict) => !l.scripts?.length;
+    const noisy = elements.filter((e) => e.long.some(unattributed)).length;
+    if (noisy >= ENV_NOISE_MIN_ELEMENTS) {
+      const environmental = (l: Dict) => unattributed(l) && l.duration < NOISY_UNATTRIBUTED_MS;
+      for (const el of elements) el.long = el.long.filter((l: Dict) => !environmental(l));
+      scroll = { ...scroll, long: scroll.long.filter((l: Dict) => !environmental(l)) };
+      notes.push(
+        `frames over ${LONG_FRAME_MS} ms with no script behind them showed up in ${noisy} unrelated controls: the machine drops frames, so those are not reported as long frames`,
+      );
+    }
+    for (const el of elements) raw.push(...judgeElement(el, config));
+    raw.push(...inconsistencies(elements, config));
+    for (const el of elements) {
+      for (const moment of [...new Set<string>(el.long.map((l: Dict) => l.moment))])
+        add('long-frame', el.label, `during ${moment}: ${describeLongFrames(el.long.filter((l: Dict) => l.moment === moment))}`, moment);
+    }
+    if (scroll.long.length)
+      add('long-frame', 'page scroll', `while scrolling${o.cpu! > 1 ? ` (CPU ${o.cpu}x)` : ''}: ${describeLongFrames(scroll.long)}`, 'scroll');
+    if (scroll.keyframeLayout.length) add('layout-animated', 'keyframes', `CSS/WAAPI animations animate ${scroll.keyframeLayout.join(', ')}`, 'keyframes');
+    if (o.entrances)
+      for (const s of scroll.sections.filter((x: Dict) => !x.animated))
+        add('no-entrance', `section "${s.section}"`, 'appears without an entrance the first time it is scrolled to', 'entrance');
+    for (const sel of css.found) add('ungated-hover', sel, 'moves on :hover outside @media (hover: hover): sticks after a tap on touch screens', 'ungated');
+    if (reduced.infinite.length)
+      add('reduced-motion-loop', reduced.infinite.slice(0, 4).join(', '), 'infinite moving animation keeps running with prefers-reduced-motion', 'loop');
+    const stranded = reduced.hidden.filter((h: string) => !hiddenNormally.has(h)).slice(0, 6);
+    if (stranded.length)
+      add(
+        'reduced-motion-hidden',
+        stranded.join(', '),
+        'content stays at opacity 0 with prefers-reduced-motion: the entrance it waits for never runs',
+        'hidden',
+      );
+    const anyMotion = elements.some((e) =>
+      Object.values<Dict>(e.moments).some((d) => d?.motion.some((m: Dict) => m.moves.some((x: Dict) => x.prop !== 'opacity'))),
+    );
+    const unreadable = Math.max(css.unreadable, reducedRule.unreadable);
+    if (anyMotion && !reducedRule.found) {
+      raw.push({
+        kind: 'reduced-motion-missing',
+        element: 'stylesheets',
+        key: 'rules',
+        level: unreadable ? 'info' : undefined,
+        detail: unreadable
+          ? `unknown: ${unreadable} stylesheet(s) could not be read (cross-origin or file://), so a reduced-motion rule may exist there`
+          : 'elements move but no stylesheet has a prefers-reduced-motion rule (JS-driven handling is not seen here)',
+      });
+    }
+
+    const done = finalize(raw, config, { devServer: devServer.length > 0 });
+    coverage.inconclusive = done.findings.filter((f) => f.kind === 'inconclusive').length;
+    const baselined = done.findings.filter((f) => baseline.has(f.id));
+    const findings = done.findings.filter((f) => !baseline.has(f.id));
+    const report = {
+      schemaVersion: SCHEMA_VERSION,
+      url,
+      finalUrl: landed,
+      cpu: o.cpu ?? 1,
+      mode: o.interact ? 'interact' : 'observe-only',
+      loafSupported,
+      devServer,
+      cssUnreadable: unreadable,
+      coverage,
+      notes,
+      elements: elements.map(({ label, kind, transition, moments, interrupt, reduced: red, pressMode, hoverOnly }) => ({
+        label,
+        kind,
+        pressMode,
+        hoverOnly,
+        transition,
+        moments: Object.fromEntries(
+          Object.entries<Dict>(moments).map(([k, d]) => [
+            k,
+            { changed: d.changed, pixels: d.pixels, transition: d.transition, cadence: d.cadence, motion: d.motion },
+          ]),
+        ),
+        interrupt,
+        reduced: red,
+      })),
+      sections: scroll.sections,
+      toggles,
+      click,
+      sheets: sheets.filter(Boolean) as string[],
+      findings,
+      baselined,
+      suppressed: done.suppressed,
+    };
+    writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 1));
+    return { ...report, out };
+  } finally {
+    await closeSession(session);
+  }
+};
+
+/**
+ * 0 clean, 1 findings that fail, 2 the audit did not cover enough to mean anything.
+ * @param report
+ * @param options `strict`: warnings fail too; `minCoverage`: 0 to 1, audited / candidates
+ */
+export const exitCode = (report: Report, { strict = false, minCoverage }: { strict?: boolean; minCoverage?: number } = {}): 0 | 1 | 2 => {
+  const { candidates, audited } = report.coverage;
+  if (audited === 0 || report.coverage.late! > 0) return 2;
+  if (minCoverage !== undefined && audited / candidates < minCoverage) return 2;
+  return report.findings.some((f) => f.kind !== 'inconclusive' && (f.level === 'error' || (strict && f.level === 'warning'))) ? 1 : 0;
+};

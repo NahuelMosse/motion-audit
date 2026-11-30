@@ -1,45 +1,9 @@
-export declare const round: (x: any, d?: number) => number;
-export declare const median: (a: any) => any;
-export declare const COLS: string[];
-export declare const PROP_OF: {
-    left: string;
-    top: string;
-    width: string;
-    height: string;
-    opacity: string;
-    tx: string;
-    ty: string;
-    sx: string;
-    sy: string;
-    rot: string;
-    ow: string;
-    oh: string;
-};
-export declare const EPS: {
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-    translateX: number;
-    translateY: number;
-    scaleX: number;
-    scaleY: number;
-    rotate: number;
-    opacity: number;
-    layoutWidth: number;
-    layoutHeight: number;
-};
-export declare const unwrap: (v: any) => any;
-/**
- * Duration, curve shape, overshoot and jumps of one property sampled over time; null when it did not move.
- * @param {number[]} t sample times (ms)
- * @param {number[]} v sampled values
- * @param {number} eps smallest change that counts as movement
- * @param {number[]} [cuts] indices where the series joins two nodes
- * @param {number[][]} [longFrames] `[startMs, durationMs]` of the recording's long frames
- * @param {number[]} [reads] times the values were read at, when they differ from `t`
- */
-export declare const analyzeSeries: (t: number[], v: number[], eps: number, cuts?: number[], longFrames?: number[][], reads?: number[]) => {
+import type { Dict } from './types.mjs';
+export interface Jump {
+    atMs: number;
+    size: number;
+}
+export interface SeriesResult {
     from: number;
     to: number;
     startT: number;
@@ -52,32 +16,54 @@ export declare const analyzeSeries: (t: number[], v: number[], eps: number, cuts
         max: number;
     };
     overshootPct: number;
-    shape: any;
+    shape: string;
     settled: boolean;
-    jumps: any;
+    jumps: Jump[];
     unresolved: number;
+}
+export type Move = SeriesResult & {
+    prop: string;
 };
-export declare const animatedMove: (m: any) => boolean;
-export declare const analyzeElement: (el: any, longFrames?: any[]) => {
+export declare const round: (x: number, d?: number) => number;
+export declare const median: (a: number[]) => number;
+export declare const COLS: string[];
+export declare const PROP_OF: Record<string, string>;
+export declare const EPS: Record<string, number>;
+export declare const unwrap: (v: number[]) => number[];
+/**
+ * Duration, curve shape, overshoot and jumps of one property sampled over time; null when it did not move.
+ * @param t sample times (ms)
+ * @param v sampled values
+ * @param eps smallest change that counts as movement
+ * @param cuts indices where the series joins two nodes
+ * @param longFrames `[startMs, durationMs]` of the recording's long frames
+ * @param reads times the values were read at, when they differ from `t`
+ */
+export declare const analyzeSeries: (t: number[], v: number[], eps: number, cuts?: number[], longFrames?: number[][], reads?: number[]) => SeriesResult | null;
+export declare const animatedMove: (m: Dict) => boolean;
+export declare const analyzeElement: (el: Dict, longFrames?: number[][]) => {
     label: any;
     root: any;
-    moves: any[];
-};
-export declare const joinRemounts: (elems: any) => any;
+    moves: Move[];
+} | null;
+export declare const joinRemounts: (elems: Dict[]) => Dict[];
 /**
  * The moves of every element a tracer recording followed.
  * `longFrames`: [[startMs, durationMs]] of the recording's long frames: jumps they explain are not reported.
- * @param {{ elems?: any[] } | null | undefined} rec a recording from the page tracer
- * @param {{ longFrames?: number[][] }} [options]
+ * @param rec a recording from the page tracer
+ * @param options
  */
 export declare const analyzeRecording: (rec: {
-    elems?: any[];
+    elems?: Dict[];
 } | null | undefined, { longFrames }?: {
     longFrames?: number[][];
-}) => any;
+}) => ({
+    label: any;
+    root: any;
+    moves: Move[];
+} | null)[];
 /**
  * 'ease-in' when the curve starts slower than it ends; 'linear'; otherwise 'ok'.
- * @param {string} e a CSS easing function
- * @returns {'linear' | 'ease-in' | 'ok'}
+ * @param e a CSS easing function
  */
 export declare const easingKind: (e: string) => 'linear' | 'ease-in' | 'ok';
