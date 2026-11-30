@@ -28,6 +28,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:unit
+      # Node-side coverage of the unit tests, with a floor at the measured level. The page scripts and the tracer run in
+      # Chromium, so the browser tests cover them and this number does not see them.
+      - name: Coverage floor
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '24'
+        run: npm run test:coverage
 
   # Everything that drives Chromium, once per OS on Node 24, split in parallel shards. On Linux the golden comparison of the
   # fixtures is left to the three-runs job, which checks the same golden file; on macOS and Windows the browser tests are smoke.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Coverage: `npm run test:coverage` (c8 over the unit tests) fails below the measured floor of 55% lines, 87% branches and
+  62% functions; CI runs it on Linux with Node 24. New browser tests run the page scripts (`reachability`,
+  `describeElement`, `cssPath`, `denyReason`, `ungatedHoverMotion`, `hasReducedMotionRule`, `invisibleContent`,
+  `devSignals`) in Chromium.
 - Lint and format with Biome (`npm run lint`, run by the `static` job): `src/`, the tests and the repository scripts are
   formatted by it. No behavior change.
 - The library is written in strict TypeScript under `src/` and compiled by `npm run build` into
