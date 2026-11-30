@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Faster audits, same findings: the confirmation re-measures of a flagged control (and of the scroll pass) stop as soon
+  as the majority is reached instead of always running `CONFIRM_RUNS - 1` times (an `unresolved` check still gets all of
+  them), and the wait after a reload of an already-loaded URL ends once the DOM has been still for 100 ms
+  (`RELOAD_QUIET_MS`, at most the previous 250 ms). The first load of a URL keeps the fixed 800 ms hydration wait, which
+  also covers client-side redirects. The frame-noise calibration already runs once per audit. Measured on the `bad`
+  fixture with `--interact`: 42.6 s and 39.8 s before, 31.8 s and 31.2 s after, with identical finding ids.
 - `audit(url)` and the CLI fail with a clear message and the command to run (`npx playwright install chromium`) when
   Playwright's Chromium is not installed, instead of Playwright's raw "Executable doesn't exist".
 - Internal: the browser launch, the cleanup and the frame-noise calibration are separate functions of `audit.mts`, and the
