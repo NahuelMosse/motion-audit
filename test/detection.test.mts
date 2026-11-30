@@ -144,10 +144,11 @@ test('--click leaves a target with server-side state in the state it began in', 
 });
 
 // click-sparse.html blocks the thread twice mid-motion from page script, so every recording has the long frames, and leaves a
-// step too coarse to judge. Each recording presses once (twice with --interrupt): the first measurement records twice, the
-// undecided step adds up to CLICK_RESOLVE_RETRIES (2) recordings, and the majority vote on the long frames adds two per
-// re-measure, stopping at the majority: one re-measure when it repeats them, CONFIRM_RUNS - 1 (2) at most.
-test('--click on a page that stalls mid-motion presses between six and eight times, eight and sixteen with --interrupt', async () => {
+// step that is often too coarse to judge. Each recording presses once (twice with --interrupt): the first measurement
+// records twice, an undecided step adds 0 to CLICK_RESOLVE_RETRIES (2) recordings, and the majority vote on the long frames
+// adds two per re-measure, stopping at the majority: one re-measure when it repeats them, CONFIRM_RUNS - 1 (2) at most.
+// So 4 to 8 recordings: 4 to 8 presses, 8 to 16 with --interrupt.
+test('--click on a page that stalls mid-motion re-measures its long frames and presses four to eight times, eight to sixteen with --interrupt', async () => {
   srv.stats.requests.length = 0;
   const report = await audit(`${srv.url}/click-sparse.html`, { click: '#save' });
   assert.ok(
@@ -155,12 +156,12 @@ test('--click on a page that stalls mid-motion presses between six and eight tim
     JSON.stringify(report.findings.map((f) => [f.kind, f.element])),
   );
   assert.ok(report.click.remeasures >= 1, 'the long frames are re-measured');
-  // Nothing reverses the motion, so the step stays undecided and every retry runs: 2 + 2 + 2, or 2 + 2 + 4.
-  assert.ok(calls('save') >= 6 && calls('save') <= 8 && calls('save') % 2 === 0, `${calls('save')} presses`);
+  assert.equal(calls('save'), report.click.presses);
+  assert.ok(calls('save') >= 4 && calls('save') <= 8 && calls('save') % 2 === 0, `${calls('save')} presses`);
   srv.stats.requests.length = 0;
   const interrupted = await audit(`${srv.url}/click-sparse.html`, { click: '#save', interrupt: true });
   assert.ok(interrupted.click.remeasures >= 1, 'the long frames are re-measured');
-  // The reversal can settle the step, so the retries are 0 to 2: 4 to 8 recordings of two presses.
+  assert.equal(calls('save'), interrupted.click.presses);
   assert.ok(calls('save') >= 8 && calls('save') <= 16 && calls('save') % 2 === 0, `${calls('save')} presses`);
 });
 

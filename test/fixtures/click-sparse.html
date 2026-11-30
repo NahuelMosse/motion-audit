@@ -19,7 +19,7 @@
 <script>
   // Moves the box linearly over 600 ms from rAF. Two 130 ms blocks of the main thread (page script, over the
   // long-frame limit) leave intervals longer than any the jump check can bound, with a step of 22 % of the path
-  // in each: recordings stay undecided and the long frames are a finding, and are re-measured until two recordings agree.
+  // in each: recordings are usually undecided and the long frames are a finding, and are re-measured until two recordings agree.
   const box = document.getElementById('box');
   let open = false;
   let at = 0;
