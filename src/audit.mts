@@ -10,6 +10,7 @@ import {
   INTERACTIVE,
   LONG_FRAME_MS,
   MIN_PLAYWRIGHT,
+  NAVIGATION_SETTLE_MS,
   MAX_TOGGLES,
   NOISY_UNATTRIBUTED_MS,
   ENV_NOISE_MIN_ELEMENTS,
@@ -97,6 +98,89 @@ const describeLongFrames = (long: { duration: number; scripts?: Dict[] }[]) => {
   return `${frames.length} frame${frames.length > 1 ? 's' : ''} over ${LONG_FRAME_MS} ms (${frames.slice(0, 5).join(', ')} ms), ${culprit}`;
 };
 
+// What an audit holds open: a browser it launched, or a caller's page it must leave as it found it.
+interface Session {
+  browser: any;
+  context: any;
+  page: any;
+  url: string;
+  initScript: any;
+  throttle: any;
+  pixels: any;
+  pseudo: any;
+}
+
+const CHROMIUM_MISSING = /Executable doesn't exist/;
+
+// Launches Chromium, turning Playwright's missing-browser error into the command that fixes it.
+const launchChromium = async (chromium: any) => {
+  try {
+    return await chromium.launch();
+  } catch (e) {
+    if (CHROMIUM_MISSING.test((e as Error).message))
+      throw new AuditError('Chromium is not installed for Playwright: run `npx playwright install chromium` and try again');
+    throw e;
+  }
+};
+
+const openSession = async (pageOrUrl: string | Page, o: AuditOptions, isPage: boolean): Promise<Session> => {
+  const session: Session = { browser: null, context: null, page: null, url: '', initScript: null, throttle: null, pixels: null, pseudo: null };
+  if (isPage) {
+    const page: any = pageOrUrl;
+    session.page = page;
+    session.context = page.context();
+    session.url = o.url ?? page.url();
+    if (!session.url || session.url === 'about:blank') throw new AuditError('the page has not been navigated: pass options.url or call page.goto() first');
+    // Before Playwright 1.59 addInitScript returns nothing and a script cannot be removed: find out with an empty
+    // one (harmless if left behind) before the tracer is added.
+    const probe = await page.addInitScript(() => {});
+    if (typeof probe?.dispose !== 'function')
+      throw new AuditError(
+        `audit(page) needs Playwright ${MIN_PLAYWRIGHT.join('.')} or later: the page's Playwright cannot remove the tracer it installs (addInitScript returned no Disposable). Upgrade it, or pass a URL`,
+      );
+    await probe.dispose();
+    session.initScript = await page.addInitScript(tracer, TRACER_CONFIG);
+  } else {
+    session.url = pageOrUrl as string;
+    session.browser = await launchChromium(loadPlaywright().chromium);
+    session.context = await session.browser.newContext({
+      viewport: VIEWPORT,
+      deviceScaleFactor: 1,
+      ...(o.storageState ? { storageState: o.storageState } : {}),
+    });
+    await session.context.addInitScript(tracer, TRACER_CONFIG);
+    session.page = await session.context.newPage();
+  }
+  return session;
+};
+
+const closeSession = async ({ browser, page, initScript, throttle, pixels, pseudo }: Session) => {
+  await pixels?.close();
+  if (browser) {
+    await browser.close();
+    return;
+  }
+  await pseudo?.detach();
+  // The page belongs to the caller: leave it as it was found.
+  if (throttle) {
+    await throttle.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => {});
+    await throttle.detach().catch(() => {});
+  }
+  await initScript?.dispose().catch(() => {});
+  await page.evaluate(() => window.__mt?.dispose?.()).catch(() => {});
+};
+
+// Frame noise of this machine and page, measured once per audit: frames with no application script count as long only above it.
+const calibrateNoise = async (context: any, page: any, notes: string[]) => {
+  const noise = Math.max(await calibrateFrames(context), await idleFrameNoise(page));
+  const unattributedMs = Math.max(noise >= LONG_FRAME_MS ? NOISY_UNATTRIBUTED_MS : LONG_FRAME_MS, Math.ceil(noise * FRAME_NOISE_FACTOR));
+  setUnattributedLimit(page, unattributedMs);
+  if (unattributedMs > LONG_FRAME_MS)
+    notes.push(
+      `this machine or page is noisy (frames of ${Math.round(noise)} ms with nothing happening): frames with no application script count only above ${unattributedMs} ms`,
+    );
+};
+
 /**
  * Audits the motion of a page: hover, press and focus feedback, transitions, scroll, long frames and reduced motion.
  * @param pageOrUrl a URL, or a Playwright page that has already been navigated
@@ -110,55 +194,23 @@ export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Pro
   mkdirSync(out, { recursive: true });
   const max = o.max ?? DEFAULT_MAX_ELEMENTS;
 
-  let browser = null;
-  let context: any;
-  let page: any;
-  let url: string;
-  let initScript = null;
-  let throttle = null;
-  let pixels = null;
-  let pseudo = null;
-  if (isPage) {
-    page = pageOrUrl as Page;
-    context = page.context();
-    url = o.url ?? page.url();
-    if (!url || url === 'about:blank') throw new AuditError('the page has not been navigated: pass options.url or call page.goto() first');
-    // Before Playwright 1.59 addInitScript returns nothing and a script cannot be removed: find out with an empty
-    // one (harmless if left behind) before the tracer is added.
-    const probe = await page.addInitScript(() => {});
-    if (typeof probe?.dispose !== 'function')
-      throw new AuditError(
-        `audit(page) needs Playwright ${MIN_PLAYWRIGHT.join('.')} or later: the page's Playwright cannot remove the tracer it installs (addInitScript returned no Disposable). Upgrade it, or pass a URL`,
-      );
-    await probe.dispose();
-    initScript = await page.addInitScript(tracer, TRACER_CONFIG);
-  } else {
-    url = pageOrUrl as string;
-    const { chromium } = loadPlaywright();
-    browser = await chromium.launch();
-    context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1, ...(o.storageState ? { storageState: o.storageState } : {}) });
-    await context.addInitScript(tracer, TRACER_CONFIG);
-    page = await context.newPage();
-  }
-  const notes = [];
+  const session = await openSession(pageOrUrl, o, isPage);
+  const { context, page, url } = session;
+  const notes: string[] = [];
   try {
     if (o.cpu! > 1) {
-      throttle = await context.newCDPSession(page);
-      await throttle.send('Emulation.setCPUThrottlingRate', { rate: o.cpu });
+      session.throttle = await context.newCDPSession(page);
+      await session.throttle.send('Emulation.setCPUThrottlingRate', { rate: o.cpu });
     }
     const loadOptions = { waitFor: o.waitFor, allowRedirect: Boolean(o.allowRedirect) };
     const first = await load(page, url, loadOptions);
     const landed = first.landed;
     if (first.redirected) notes.push(`${url} redirected to ${landed}`);
-    pseudo = await createPseudoStates(context, page);
-    pixels = await createPixelComparer(context);
-    const noise = Math.max(await calibrateFrames(context), await idleFrameNoise(page));
-    const unattributedMs = Math.max(noise >= LONG_FRAME_MS ? NOISY_UNATTRIBUTED_MS : LONG_FRAME_MS, Math.ceil(noise * FRAME_NOISE_FACTOR));
-    setUnattributedLimit(page, unattributedMs);
-    if (unattributedMs > LONG_FRAME_MS)
-      notes.push(
-        `this machine or page is noisy (frames of ${Math.round(noise)} ms with nothing happening): frames with no application script count only above ${unattributedMs} ms`,
-      );
+    const pseudo = await createPseudoStates(context, page);
+    session.pseudo = pseudo;
+    const pixels = await createPixelComparer(context);
+    session.pixels = pixels;
+    await calibrateNoise(context, page, notes);
     const ctx = { page, context, pseudo, pixels, url, interact: Boolean(o.interact), loadOptions, notes };
     const devServer = await page.evaluate(devSignals);
     if (devServer.length)
@@ -260,7 +312,7 @@ export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Pro
           await load(page, url, loadOptions);
         }
       } catch (e) {
-        if (o.interact && /context was destroyed|navigat/i.test((e as Error).message)) await page.waitForTimeout(400);
+        if (o.interact && /context was destroyed|navigat/i.test((e as Error).message)) await page.waitForTimeout(NAVIGATION_SETTLE_MS);
         if (o.interact && !sameLocation(page.url(), landed)) {
           // A gesture navigated (a link that routes on mousedown): not an error of the control.
           navigated = true;
@@ -485,18 +537,7 @@ export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Pro
     writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 1));
     return { ...report, out };
   } finally {
-    await pixels?.close();
-    if (browser) await browser.close();
-    else {
-      await pseudo?.detach();
-      // The page belongs to the caller: leave it as it was found.
-      if (throttle) {
-        await throttle.send('Emulation.setCPUThrottlingRate', { rate: 1 }).catch(() => {});
-        await throttle.detach().catch(() => {});
-      }
-      await initScript?.dispose().catch(() => {});
-      await page.evaluate(() => window.__mt?.dispose?.()).catch(() => {});
-    }
+    await closeSession(session);
   }
 };
 

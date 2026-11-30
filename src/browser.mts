@@ -2,6 +2,7 @@
 // navigation with redirect checks.
 import {
   CALIBRATION_CYCLES,
+  CALIBRATION_STEP_MS,
   CLIP_MARGIN_PX,
   IDLE_NOISE_MS,
   VIEWPORT,
@@ -134,10 +135,10 @@ export const calibrateFrames = async (context: BrowserContext) => {
     const clip = { x: box.x - 6, y: box.y - 6, width: box.width + 12, height: box.height + 12 };
     for (let i = 0; i < CALIBRATION_CYCLES; i++) {
       await page.mouse.move(box.x + 5, box.y + 5);
-      await page.waitForTimeout(150);
+      await page.waitForTimeout(CALIBRATION_STEP_MS);
       await page.screenshot({ clip });
       await page.mouse.move(1, 1);
-      await page.waitForTimeout(150);
+      await page.waitForTimeout(CALIBRATION_STEP_MS);
     }
     return Math.max(0, ...(await page.evaluate(() => window.__noise)));
   } catch {
