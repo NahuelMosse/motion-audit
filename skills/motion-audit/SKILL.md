@@ -129,8 +129,8 @@ it only against a throwaway environment: a "Save" or "Delete" target is saved or
 - `--entrances` also reports sections that appear without an entrance, as info.
 - `--max 40` is the default; with more controls the summary says `audited 40 of 200`. Narrow with `--only`.
 - Inner scroll containers are scrolled and their controls audited; hidden-until-hover controls are found.
-- Flaky kinds (`long-frame`, `jump`, `interrupt-jump`, `not-interruptible`) are re-measured twice and kept
-  only when two of three runs agree.
+- Flaky kinds (`long-frame`, `jump`, `interrupt-jump`, `not-interruptible`) are re-measured until two runs
+  agree (at most twice) and kept only when two of three runs agree.
 - `inconclusive` rows appear when a machine drops so many frames that a check (`ease-in`, `interrupt-jump`,
   `jump`) cannot be decided even after re-recording. They are listed with the findings, counted in
   `coverage.inconclusive` and never fail the run. Rerun on a quieter machine, or without `--cpu` throttling.
