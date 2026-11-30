@@ -301,7 +301,8 @@ test('the real tracer records the root and its label, frame times, animation eve
   }
 });
 
-test('every gesture of every audited control, focus included, reports the cadence of its own recording', async () => {
+// A recording of fewer than two frames carries no cadence, so this holds only where frames are dense: exact-only, like the goldens.
+exact('every gesture of every audited control, focus included, reports the cadence of its own recording', async () => {
   const report = await audit(`${srv.url}/shadcn.html`, {});
   const moments = report.elements.flatMap((e) => Object.entries(e.moments));
   assert.ok(moments.some(([name]) => name === 'focus') && moments.some(([name]) => name === 'hover'));
