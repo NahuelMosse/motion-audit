@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { loadPlaywright, versionAtLeast } from '../skills/motion-audit/scripts/lib/playwright.mjs';
 
 const roots = [];
-after(() => { for (const r of roots) rmSync(r, { recursive: true, force: true }); });
+after(() => {
+  for (const r of roots) rmSync(r, { recursive: true, force: true });
+});
 
 const fakeProject = (pkgSource, version) => {
   const root = mkdtempSync(join(tmpdir(), 'ma-pw-'));
@@ -45,7 +47,14 @@ test('a Playwright older than 1.59 is refused with the reason', () => {
 test('audit(page) refuses a page whose Playwright cannot remove the tracer it installs (before 1.59)', async () => {
   const { audit } = await import('../skills/motion-audit/scripts/lib/index.mjs');
   const calls = [];
-  const old = { goto: async () => {}, url: () => 'http://127.0.0.1:1/', context: () => ({}), addInitScript: async (script) => { calls.push(String(script)); } };
+  const old = {
+    goto: async () => {},
+    url: () => 'http://127.0.0.1:1/',
+    context: () => ({}),
+    addInitScript: async (script) => {
+      calls.push(String(script));
+    },
+  };
   await assert.rejects(() => audit(old, {}), /needs Playwright 1\.59 or later/);
   assert.equal(calls.length, 1, 'only the probe was added');
   assert.equal(calls[0].replace(/\s+/g, ''), '()=>{}', 'the tracer was never added');

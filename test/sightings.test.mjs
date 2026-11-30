@@ -19,7 +19,11 @@ const recOf = (elems, anims = []) => ({ marks: [frames(3)[2]], anims, mounted: 0
 const el = (id, label, t, v) => txElement(t, v, { id, label });
 
 test('canSee: the very motion must be in the recording, judged on enough samples, with the probe run', () => {
-  const full = (over = {}) => ({ ran: true, mark: { median: 17, max: 20 }, moves: [{ moment: '', label: 'div.thumb', prop: 'left', samples: 12, unresolved: 0, maxDt: 20, ...over }] });
+  const full = (over = {}) => ({
+    ran: true,
+    mark: { median: 17, max: 20 },
+    moves: [{ moment: '', label: 'div.thumb', prop: 'left', samples: 12, unresolved: 0, maxDt: 20, ...over }],
+  });
   const s = { label: 'div.thumb', prop: 'left' };
   assert.equal(canSee(full(), s), true);
   assert.equal(canSee(NO_COVERAGE, s), false, 'the probe did not run');
@@ -37,12 +41,19 @@ test('canSee: the very motion must be in the recording, judged on enough samples
 
 test('verdict: a decided negative drops a sparse sighting; a clear one that is not reproduced, or one nobody could judge, stays', () => {
   const s = { label: 'div.thumb', prop: 'left', dense: false };
-  const seeing = { saw: [], coverage: { ran: true, mark: null, moves: [{ moment: '', label: 'div.thumb', prop: 'left', samples: 12, unresolved: 0, maxDt: 20 }] } };
+  const seeing = {
+    saw: [],
+    coverage: { ran: true, mark: null, moves: [{ moment: '', label: 'div.thumb', prop: 'left', samples: 12, unresolved: 0, maxDt: 20 }] },
+  };
   const blind = { saw: [], coverage: NO_COVERAGE };
   assert.equal(unconfirmedVerdict([s], [blind, seeing]), 'drop');
   assert.equal(unconfirmedVerdict([s], [blind, blind]), 'unseen');
   assert.equal(unconfirmedVerdict([{ ...s, dense: true }], [seeing, seeing]), 'flake');
-  assert.equal(unconfirmedVerdict([s], [{ ...seeing, saw: [{ label: 'div.thumb', prop: 'left' }] }, blind]), 'unseen', 'a re-measure that saw it rules nothing out');
+  assert.equal(
+    unconfirmedVerdict([s], [{ ...seeing, saw: [{ label: 'div.thumb', prop: 'left' }] }, blind]),
+    'unseen',
+    'a re-measure that saw it rules nothing out',
+  );
 });
 
 test('click wiring: a rerun without the motion, a sparse rerun or a target that vanished leave an undecided row; a rerun that saw the motion drops it', () => {
@@ -51,12 +62,27 @@ test('click wiring: a rerun without the motion, a sparse rerun or a target that 
   const first = (anims = []) => {
     const rec = recOf([el(7, 'div.thumb', frames(30, 40), teleport(30))], anims);
     const moved = analyzeRecording(rec);
-    return { jumps: moved.flatMap((e) => e.moves.flatMap((m) => m.jumps.map((j) => ({ label: e.label, prop: m.prop, ...j })))), jumpSightings: jumpSightingsOf(moved), interrupt: [], interruptSightings: [], unsure: null, interruptUnsure: null, coverage: coverageOf(moved) };
+    return {
+      jumps: moved.flatMap((e) => e.moves.flatMap((m) => m.jumps.map((j) => ({ label: e.label, prop: m.prop, ...j })))),
+      jumpSightings: jumpSightingsOf(moved),
+      interrupt: [],
+      interruptSightings: [],
+      unsure: null,
+      interruptUnsure: null,
+      coverage: coverageOf(moved),
+    };
   };
   const f = first();
   assert.ok(f.jumps.length && f.jumpSightings.length, 'the sighting is real data');
-  const rerunOf = (elems) => { const moved = analyzeRecording(recOf(elems)); return { jumps: [], interrupt: [], coverage: coverageOf(moved) }; };
-  const rowsFor = (reruns) => clickRows('click #x', f, ['jump'], reruns).map((r) => `${r.check}:${/seen in 1 of 3 recordings; the others could not judge/.test(r.detail) ? 'unseen' : /not reproduced/.test(r.detail) ? 'flake' : r.detail}`);
+  const rerunOf = (elems) => {
+    const moved = analyzeRecording(recOf(elems));
+    return { jumps: [], interrupt: [], coverage: coverageOf(moved) };
+  };
+  const rowsFor = (reruns) =>
+    clickRows('click #x', f, ['jump'], reruns).map(
+      (r) =>
+        `${r.check}:${/seen in 1 of 3 recordings; the others could not judge/.test(r.detail) ? 'unseen' : /not reproduced/.test(r.detail) ? 'flake' : r.detail}`,
+    );
   // the motion is absent from both re-measures (another element moved)
   assert.deepEqual(rowsFor([rerunOf([el(8, 'div.other', t, teleport(30))]), rerunOf([el(8, 'div.other', t, teleport(30))])]), ['jump:unseen']);
   // two samples at 60 ms: never examined
@@ -64,11 +90,36 @@ test('click wiring: a rerun without the motion, a sparse rerun or a target that 
   assert.deepEqual(rowsFor([rerunOf([el(7, 'div.thumb', two, [0, 90])]), rerunOf([el(7, 'div.thumb', two, [0, 90])])]), ['jump:unseen']);
   // sparse samples (130 ms apart) of the same motion
   const sparse = frames(8, 130);
-  assert.deepEqual(rowsFor([rerunOf([el(7, 'div.thumb', sparse, sparse.map((x, i) => i * 20))])]), ['jump:unseen']);
+  assert.deepEqual(
+    rowsFor([
+      rerunOf([
+        el(
+          7,
+          'div.thumb',
+          sparse,
+          sparse.map((_x, i) => i * 20),
+        ),
+      ]),
+    ]),
+    ['jump:unseen'],
+  );
   // the target was not found in the re-measures, or the probe did not run
-  assert.deepEqual(rowsFor([{ jumps: [], interrupt: [] }, { jumps: [], interrupt: [] }]), ['jump:unseen']);
+  assert.deepEqual(
+    rowsFor([
+      { jumps: [], interrupt: [] },
+      { jumps: [], interrupt: [] },
+    ]),
+    ['jump:unseen'],
+  );
   // a re-measure that followed the same motion frame by frame and saw no jump rules the sighting out
-  const smooth = rerunOf([el(7, 'div.thumb', t, t.map((_, i) => (i < 4 ? 0 : 4 * (i - 4))))]);
+  const smooth = rerunOf([
+    el(
+      7,
+      'div.thumb',
+      t,
+      t.map((_, i) => (i < 4 ? 0 : 4 * (i - 4))),
+    ),
+  ]);
   assert.deepEqual(rowsFor([rerunOf([el(8, 'div.other', t, teleport(30))]), smooth]), []);
   // the reasons name the cause: a clear step on dense frames that is not reproduced is not "frames too sparse"
   const detail = clickRows('click #x', { ...f, jumpSightings: f.jumpSightings.map((s) => ({ ...s, dense: true })) }, ['jump'], [smooth, smooth])[0].detail;
@@ -83,7 +134,14 @@ test('toggle wiring: a probe that returned no label or did not run cannot rule a
   const lost = confirmToggle(r, [{ label: null }, { label: null }]);
   assert.deepEqual([lost.jumps, lost.undecided], [[], 'unseen']);
   assert.match(toggleRow(lost).detail, /the others could not judge/);
-  const sees = { jumps: [], coverage: { ran: true, mark: { median: 17, max: 20 }, moves: [{ moment: '', label: 'div.panel', prop: 'translateX', samples: 12, unresolved: 0, maxDt: 20 }] } };
+  const sees = {
+    jumps: [],
+    coverage: {
+      ran: true,
+      mark: { median: 17, max: 20 },
+      moves: [{ moment: '', label: 'div.panel', prop: 'translateX', samples: 12, unresolved: 0, maxDt: 20 }],
+    },
+  };
   const dropped = confirmToggle(r, [{ label: null }, sees]);
   assert.deepEqual([dropped.jumps, dropped.undecided], [[], null]);
   assert.equal(toggleRow(dropped), null);
@@ -93,17 +151,34 @@ test('toggle wiring: a probe that returned no label or did not run cannot rule a
 });
 
 test('hover wiring: an interrupt sighting is ruled out only by a probe that ran and followed the second gesture frame by frame', () => {
-  const base = { label: 'button "Card"', unconfirmed: ['interrupt'], moments: {}, interruptSightings: [{ label: 'div.card', prop: 'translateY', dense: false }] };
+  const base = {
+    label: 'button "Card"',
+    unconfirmed: ['interrupt'],
+    moments: {},
+    interruptSightings: [{ label: 'div.card', prop: 'translateY', dense: false }],
+  };
   const cover = (mark) => ({ ran: true, mark, moves: [{ moment: '', label: 'div.card', prop: 'translateY', samples: 14, unresolved: 0, maxDt: 20 }] });
   const rerun = (coverage) => ({ interrupt: [], interruptCoverage: coverage });
   const kinds = (later) => undecidedOf(base, later).map((u) => `${u.check} ${u.key}`);
   assert.deepEqual(kinds([null, rerun(undefined)]), ['interrupt-jump hover'], 'the interrupt probe did not run in the re-measures');
-  assert.deepEqual(kinds([rerun(cover({ median: 40, max: 60 })), rerun(cover({ median: 40, max: 60 }))]), ['interrupt-jump hover'], 'a rerun sampled at 30 fps');
+  assert.deepEqual(
+    kinds([rerun(cover({ median: 40, max: 60 })), rerun(cover({ median: 40, max: 60 }))]),
+    ['interrupt-jump hover'],
+    'a rerun sampled at 30 fps',
+  );
   assert.deepEqual(kinds([rerun(cover(null)), rerun(NO_COVERAGE)]), ['interrupt-jump hover'], 'no mark: nothing to judge');
   assert.deepEqual(kinds([rerun(NO_COVERAGE), rerun(cover({ median: 17, max: 20 }))]), []);
   // the row carries the finding's fingerprint, and says why
   const [u] = undecidedOf(base, [null, null]);
-  const out = judgeElement({ label: base.label, kind: 'button', selected: false, transition: { properties: [], durations: [], easings: [] }, moments: {}, long: [], undecided: [u] });
+  const out = judgeElement({
+    label: base.label,
+    kind: 'button',
+    selected: false,
+    transition: { properties: [], durations: [], easings: [] },
+    moments: {},
+    long: [],
+    undecided: [u],
+  });
   assert.equal(out.length, 1);
   assert.equal(fingerprint(out[0]).split(':')[1], fingerprint({ kind: 'interrupt-jump', element: base.label, key: 'hover' }).split(':')[1]);
   assert.match(out[0].detail, /the others could not judge that motion/);
@@ -116,8 +191,16 @@ test('a hover jump sighting follows the same rule per gesture, label and propert
   const kinds = (first, later) => undecidedOf(first, later).map((u) => `${u.check} ${u.key}`);
   const same = gesture([move({ jumps: [], samples: 20 })]);
   assert.deepEqual(kinds(gesture([move({ cadence: { median: 17, max: 90 } })]), [same, same]), [], 'a re-measure followed the motion and saw no jump');
-  assert.deepEqual(kinds(gesture([move({ cadence: { median: 17, max: 90 } })]), [gesture([]), null]), ['jump hover div.thumb left'], 'the motion is absent from the re-measures');
-  assert.deepEqual(kinds(gesture([move({ cadence: { median: 17, max: 90 } })]), [gesture([move({ jumps: [], samples: 3 })]), null]), ['jump hover div.thumb left'], 'three samples are never examined');
+  assert.deepEqual(
+    kinds(gesture([move({ cadence: { median: 17, max: 90 } })]), [gesture([]), null]),
+    ['jump hover div.thumb left'],
+    'the motion is absent from the re-measures',
+  );
+  assert.deepEqual(
+    kinds(gesture([move({ cadence: { median: 17, max: 90 } })]), [gesture([move({ jumps: [], samples: 3 })]), null]),
+    ['jump hover div.thumb left'],
+    'three samples are never examined',
+  );
   assert.deepEqual(kinds(gesture([move({})]), [same, same]), ['jump hover div.thumb left'], 'a clear step on dense frames that is not reproduced');
   // nothing is exempt because of what drives it: a focus move is judged by the same rule
   const focus = { unconfirmed: ['jump'], moments: { focus: { motion: [{ label: 'div.ring', moves: [move({ prop: 'width' })] }] } } };
@@ -131,7 +214,14 @@ test('click path: values read after a long task leave no jump finding and no sig
   const rec = { marks: [t[2]], anims: [], mounted: 0, elems: [el(7, 'div.panel', t, v)] };
   rec.elems[0].r = reads;
   const moved = analyzeRecording(rec);
-  assert.deepEqual(moved.flatMap((e) => e.moves.flatMap((m) => m.jumps)), [], 'no jump finding');
+  assert.deepEqual(
+    moved.flatMap((e) => e.moves.flatMap((m) => m.jumps)),
+    [],
+    'no jump finding',
+  );
   assert.deepEqual(jumpSightingsOf(moved), [], 'nothing to confirm or leave undecided as a jump');
-  assert.ok(moved.some((e) => e.moves.some((m) => m.unresolved > 0)), 'the stall leaves the motion unresolved');
+  assert.ok(
+    moved.some((e) => e.moves.some((m) => m.unresolved > 0)),
+    'the stall leaves the motion unresolved',
+  );
 });

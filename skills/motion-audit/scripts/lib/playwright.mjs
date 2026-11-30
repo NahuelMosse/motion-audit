@@ -6,7 +6,9 @@ import { MIN_PLAYWRIGHT } from './constants.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const PACKAGES = ['playwright', '@playwright/test', 'playwright-core'];
 export const versionAtLeast = (version, min = MIN_PLAYWRIGHT) => {
-    const [maj, mnr] = String(version).split('.').map((x) => parseInt(x, 10));
+    const [maj, mnr] = String(version)
+        .split('.')
+        .map((x) => parseInt(x, 10));
     return maj > min[0] || (maj === min[0] && mnr >= min[1]);
 };
 const isMissing = (e, name) => e?.code === 'MODULE_NOT_FOUND' && String(e.message).includes(`'${name}'`);

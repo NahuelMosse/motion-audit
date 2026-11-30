@@ -8,13 +8,14 @@ import { EASINGS, FRAME, irregularTimes, prng, txElement } from './helpers/curve
 const withRest = (times) => [-2 * FRAME, -FRAME, ...times];
 
 // A toast: slides in over `inMs`, holds, slides out over `outMs`. `enter(u)` and `leave(u)` are 0..1 curves.
-const toast = (times, { inMs, holdMs, outMs, enter, leave, amp = 350 }) => times.map((t) => {
-  if (t <= 0) return 0;
-  if (t < inMs) return amp * enter(t / inMs);
-  if (t < inMs + holdMs) return amp;
-  if (t < inMs + holdMs + outMs) return amp * (1 - leave((t - inMs - holdMs) / outMs));
-  return 0;
-});
+const toast = (times, { inMs, holdMs, outMs, enter, leave, amp = 350 }) =>
+  times.map((t) => {
+    if (t <= 0) return 0;
+    if (t < inMs) return amp * enter(t / inMs);
+    if (t < inMs + holdMs) return amp;
+    if (t < inMs + holdMs + outMs) return amp * (1 - leave((t - inMs - holdMs) / outMs));
+    return 0;
+  });
 
 test('a toast that teleports in, holds 300 ms and leaves smoothly has a jump on its way in', () => {
   let found = 0;
@@ -44,7 +45,10 @@ test('a toast that leaves with a jump has the jump found on its way out', () => 
       if (t <= 0) return 0;
       if (t < 400) return 300 * ease(t / 400);
       if (t < 700) return 300;
-      if (t < 1100) { const u = (t - 700) / 400; return Math.max(0, 300 * (1 - u) - (u > 0.5 ? 120 : 0)); }
+      if (t < 1100) {
+        const u = (t - 700) / 400;
+        return Math.max(0, 300 * (1 - u) - (u > 0.5 ? 120 : 0));
+      }
       return 0;
     });
     const r = analyzeSeries(times, v, 1);
@@ -56,7 +60,11 @@ test('a toast that leaves with a jump has the jump found on its way out', () => 
 test('smooth legs with different amplitudes of speed never report a jump at any sampling density', () => {
   for (const [enterName, enter] of Object.entries(EASINGS)) {
     for (const [leaveName, leave] of Object.entries(EASINGS)) {
-      for (const [minF, maxF] of [[1, 1], [1, 3], [2, 4]]) {
+      for (const [minF, maxF] of [
+        [1, 1],
+        [1, 3],
+        [2, 4],
+      ]) {
         let withJumps = 0;
         for (let seed = 1; seed <= 25; seed++) {
           const rand = prng(seed * 7919);
@@ -119,7 +127,16 @@ test('sparsity tells a densely sampled motion from one sampled every 50 ms', () 
   const ease = EASINGS['strong ease-out'];
   const motion = (step) => {
     const times = withRest(Array.from({ length: Math.ceil(900 / step) }, (_, i) => i * step));
-    return analyzeRecording({ elems: [txElement(times, times.map((t) => (t <= 0 ? 0 : 100 * ease(t / 400))))], marks: [], anims: [] });
+    return analyzeRecording({
+      elems: [
+        txElement(
+          times,
+          times.map((t) => (t <= 0 ? 0 : 100 * ease(t / 400))),
+        ),
+      ],
+      marks: [],
+      anims: [],
+    });
   };
   assert.ok(sparsity(motion(FRAME)) >= 0.9, `dense: ${sparsity(motion(FRAME))}`);
   assert.ok(sparsity(motion(50)) < 0.5, `sparse: ${sparsity(motion(50))}`);
@@ -129,7 +146,11 @@ test('sparsity tells a densely sampled motion from one sampled every 50 ms', () 
 // ---------- a node removed and a new one mounted in its place (React `key` change) ----------
 
 const bar = (id, times, widths, extra = {}) => {
-  const el = txElement(times, times.map(() => 0), { id, parent: 7, label: 'div.bar', tag: 'DIV', width: widths, ow: widths, ...extra });
+  const el = txElement(
+    times,
+    times.map(() => 0),
+    { id, parent: 7, label: 'div.bar', tag: 'DIV', width: widths, ow: widths, ...extra },
+  );
   return el;
 };
 const grow = (t, dur, to = 270) => to * (1 - (1 - Math.min(1, Math.max(0, t / dur))) ** 3);
@@ -137,8 +158,16 @@ const grow = (t, dur, to = 270) => to * (1 - (1 - Math.min(1, Math.max(0, t / du
 test('a node removed mid-animation and a same-tag node mounted in the same parent form one series that jumps', () => {
   const t1 = Array.from({ length: 22 }, (_, i) => i * FRAME); // old node: sampled until 350 ms
   const t2 = Array.from({ length: 40 }, (_, i) => t1.at(-1) + FRAME + i * FRAME); // new node: from the next frame
-  const a = bar(1, t1, t1.map((t) => grow(t, 800)));
-  const b = bar(2, t2, t2.map((t) => grow(t - t2[0], 800)));
+  const a = bar(
+    1,
+    t1,
+    t1.map((t) => grow(t, 800)),
+  );
+  const b = bar(
+    2,
+    t2,
+    t2.map((t) => grow(t - t2[0], 800)),
+  );
   const moves = analyzeRecording({ elems: [a, b], marks: [], anims: [] });
   assert.equal(moves.length, 1, 'one element after joining');
   const width = moves[0].moves.find((m) => m.prop === 'width');
@@ -149,8 +178,16 @@ test('a node removed mid-animation and a same-tag node mounted in the same paren
 test('a node that had finished moving and is replaced by a new one that starts over is a new entrance, not a jump', () => {
   const t1 = Array.from({ length: 70 }, (_, i) => i * FRAME);
   const t2 = Array.from({ length: 40 }, (_, i) => t1.at(-1) + FRAME + i * FRAME);
-  const a = bar(1, t1, t1.map((t) => grow(t, 400)));
-  const b = bar(2, t2, t2.map((t) => grow(t - t2[0], 800)));
+  const a = bar(
+    1,
+    t1,
+    t1.map((t) => grow(t, 400)),
+  );
+  const b = bar(
+    2,
+    t2,
+    t2.map((t) => grow(t - t2[0], 800)),
+  );
   const found = analyzeRecording({ elems: [a, b], marks: [], anims: [] }).flatMap((e) => e.moves.flatMap((m) => m.jumps));
   assert.deepEqual(found, []);
 });
@@ -159,8 +196,16 @@ test('the join follows a slow sampling interval: a re-mounted node is found when
   const step = 50;
   const t1 = Array.from({ length: 8 }, (_, i) => i * step);
   const t2 = Array.from({ length: 18 }, (_, i) => t1.at(-1) + step + i * step);
-  const a = bar(1, t1, t1.map((t) => grow(t, 800)));
-  const b = bar(2, t2, t2.map((t) => grow(t - t2[0], 800)));
+  const a = bar(
+    1,
+    t1,
+    t1.map((t) => grow(t, 800)),
+  );
+  const b = bar(
+    2,
+    t2,
+    t2.map((t) => grow(t - t2[0], 800)),
+  );
   const moves = analyzeRecording({ elems: [a, b], marks: [], anims: [] });
   assert.equal(moves.length, 1);
   assert.ok(moves[0].moves.find((m) => m.prop === 'width').jumps.length >= 1);
@@ -169,9 +214,23 @@ test('the join follows a slow sampling interval: a re-mounted node is found when
 test('nodes of another tag or another parent are not joined', () => {
   const t1 = Array.from({ length: 22 }, (_, i) => i * FRAME);
   const t2 = Array.from({ length: 40 }, (_, i) => t1.at(-1) + FRAME + i * FRAME);
-  const a = bar(1, t1, t1.map((t) => grow(t, 800)));
-  const otherTag = bar(2, t2, t2.map((t) => grow(t - t2[0], 800)), { tag: 'SPAN', label: 'span.bar' });
-  const otherParent = bar(3, t2, t2.map((t) => grow(t - t2[0], 800)), { parent: 8 });
+  const a = bar(
+    1,
+    t1,
+    t1.map((t) => grow(t, 800)),
+  );
+  const otherTag = bar(
+    2,
+    t2,
+    t2.map((t) => grow(t - t2[0], 800)),
+    { tag: 'SPAN', label: 'span.bar' },
+  );
+  const otherParent = bar(
+    3,
+    t2,
+    t2.map((t) => grow(t - t2[0], 800)),
+    { parent: 8 },
+  );
   assert.equal(analyzeRecording({ elems: [a, otherTag], marks: [], anims: [] }).length, 2);
   assert.equal(analyzeRecording({ elems: [a, otherParent], marks: [], anims: [] }).length, 2);
 });

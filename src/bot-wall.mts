@@ -12,15 +12,18 @@ export const isExternal = (url: string) => {
   try {
     const u = new URL(url);
     return /^https?:$/.test(u.protocol) && !LOOPBACK.includes(u.hostname) && !u.hostname.endsWith('.localhost');
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 };
 
 // Script, style and noscript bodies are never evidence: a shop's own script may name «captcha» without a challenge in sight.
-const visibleText = (html: string) => html
-  .replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?(<\/\1\s*>|$)/gi, ' ')
-  .replace(/<[^>]+>/g, ' ')
-  .replace(/\s+/g, ' ')
-  .trim();
+const visibleText = (html: string) =>
+  html
+    .replace(/<(script|style|noscript)\b[^>]*>[\s\S]*?(<\/\1\s*>|$)/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /**
  * The reason an answer is a bot wall or an error page, or null when it looks like the site.
@@ -28,7 +31,11 @@ const visibleText = (html: string) => html
  */
 export const wallReason = ({ status, html }: { status: number; html: string }): string | null => {
   if (status >= 400) return `status ${status}`;
-  const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1].replace(/\s+/g, ' ').trim() ?? '';
+  const title =
+    html
+      .match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]
+      .replace(/\s+/g, ' ')
+      .trim() ?? '';
   if (TITLES.test(title)) return `title "${title.slice(0, 60)}"`;
   const text = visibleText(html);
   const body = text.length < WALL_TEXT ? BODIES.exec(text) : null;

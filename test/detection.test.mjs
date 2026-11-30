@@ -28,7 +28,11 @@ after(async () => {
 });
 
 const calls = (name) => srv.stats.requests.filter((r) => r === `POST /api/${name}`).length;
-const kindsFor = (report, element) => report.findings.filter((f) => f.element.includes(element)).map((f) => `${f.level} ${f.kind}`).sort();
+const kindsFor = (report, element) =>
+  report.findings
+    .filter((f) => f.element.includes(element))
+    .map((f) => `${f.level} ${f.kind}`)
+    .sort();
 
 // Not in the fixture matrix: the hover frame is far over 50 ms on any machine, but whether the press and
 // focus frames of such a large table pass 50 ms depends on the machine's speed, so only the hover is asserted.
@@ -69,7 +73,10 @@ test('controls that appear after the audit started make the run incomplete: exit
   assert.equal(report.coverage.audited, 1);
   assert.equal(report.coverage.late, 12);
   assert.equal(exitCode(report), 2);
-  assert.ok(report.notes.some((n) => /12 controls appeared.*--wait-for/.test(n)), report.notes.join(' | '));
+  assert.ok(
+    report.notes.some((n) => /12 controls appeared.*--wait-for/.test(n)),
+    report.notes.join(' | '),
+  );
   const cli = await runCli([`${srv.url}/late-controls.html`, '--out', join(scratch, 'late-out')]);
   assert.equal(cli.code, 2);
   assert.match(cli.stdout, /INCOMPLETE.*--wait-for/);
@@ -109,7 +116,16 @@ test('--click on a moving target stays even and within the documented cap', asyn
 // A target that keeps state on the server (a drawer that opens and closes at each press) ends where it began.
 test('--click leaves a target with server-side state in the state it began in', async () => {
   const state = { open: false, presses: 0 };
-  const own = await serve(FIXTURES, { hooks: { '/api/save': (req, res) => { state.open = !state.open; state.presses++; res.writeHead(204); res.end(); } } });
+  const own = await serve(FIXTURES, {
+    hooks: {
+      '/api/save': (_req, res) => {
+        state.open = !state.open;
+        state.presses++;
+        res.writeHead(204);
+        res.end();
+      },
+    },
+  });
   try {
     for (const page of ['click-count.html', 'click-sparse.html']) {
       for (const interrupt of [false, true]) {
@@ -131,7 +147,10 @@ test('--click leaves a target with server-side state in the state it began in', 
 test('--click on a page that stalls mid-motion presses between six and eight times, twelve and sixteen with --interrupt', async () => {
   srv.stats.requests.length = 0;
   const report = await audit(`${srv.url}/click-sparse.html`, { click: '#save' });
-  assert.ok(report.findings.some((f) => f.kind === 'long-frame' && f.element === 'click #save'), JSON.stringify(report.findings.map((f) => [f.kind, f.element])));
+  assert.ok(
+    report.findings.some((f) => f.kind === 'long-frame' && f.element === 'click #save'),
+    JSON.stringify(report.findings.map((f) => [f.kind, f.element])),
+  );
   // The re-measures of the flagged long frames always run (6 attempts); the undecided step adds up to 2 more, but
   // with --interrupt the reversal can change the step, so the retries are bounded rather than exact.
   assert.ok(calls('save') >= 6 && calls('save') <= 8 && calls('save') % 2 === 0, `${calls('save')} presses`);
@@ -187,14 +206,24 @@ test('audit(page) leaves the page as it found it: CPU throttle off, tracer stopp
       const detach = session.detach.bind(session);
       const entry = { detached: false, rates: [] };
       const send = session.send.bind(session);
-      session.send = (method, params) => { if (method === 'Emulation.setCPUThrottlingRate') entry.rates.push(params.rate); return send(method, params); };
-      session.detach = async () => { entry.detached = true; return detach(); };
+      session.send = (method, params) => {
+        if (method === 'Emulation.setCPUThrottlingRate') entry.rates.push(params.rate);
+        return send(method, params);
+      };
+      session.detach = async () => {
+        entry.detached = true;
+        return detach();
+      };
       sessions.push(entry);
       return session;
     };
     await audit(page, { url: `${srv.url}/shadcn.html`, cpu: 4, max: 1 });
     assert.ok(sessions.length >= 2, `${sessions.length} sessions opened (throttle and pseudo-states)`);
-    assert.deepEqual(sessions.filter((s) => !s.detached), [], 'a CDP session was left attached');
+    assert.deepEqual(
+      sessions.filter((s) => !s.detached),
+      [],
+      'a CDP session was left attached',
+    );
     // The throttle is read back from the protocol calls, not from timings a busy machine distorts.
     const throttled = sessions.filter((x) => x.rates.length);
     assert.equal(throttled.length, 1, 'one session set the CPU throttle');
@@ -223,7 +252,9 @@ test('the real tracer records the root and its label, frame times, animation eve
     await page.waitForTimeout(300);
     const root = await page.$('.box');
     await root.evaluate((n) => window.__mt.begin('m', n));
-    await page.evaluate(() => { document.getElementById('lane').classList.add('on'); });
+    await page.evaluate(() => {
+      document.getElementById('lane').classList.add('on');
+    });
     await page.waitForTimeout(900);
     const rec = await page.evaluate(() => window.__mt.end('m'));
     // the root, labelled the way the judge keys its findings
@@ -244,14 +275,27 @@ test('the real tracer records the root and its label, frame times, animation eve
     assert.ok(cadence.max >= left.cadence.max - 1);
     // through the judge as auditElement hands it over: a declared ease-out asks nothing of the recording
     const transition = (easing) => ({ properties: ['left'], durations: [400], easings: [easing] });
-    const gesture = (easing) => ({ label: 'div.box', kind: 'div', selected: false, transition: transition(easing), long: [], moments: { press: { changed: ['left'], pixels: true, rootLabel: rootElem.label, cadence, motion, transition: transition(easing) } } });
-    assert.deepEqual(judgeElement(gesture('cubic-bezier(0.23, 1, 0.32, 1)')).filter((f) => f.kind === 'inconclusive' || f.kind === 'ease-in'), []);
+    const gesture = (easing) => ({
+      label: 'div.box',
+      kind: 'div',
+      selected: false,
+      transition: transition(easing),
+      long: [],
+      moments: { press: { changed: ['left'], pixels: true, rootLabel: rootElem.label, cadence, motion, transition: transition(easing) } },
+    });
+    assert.deepEqual(
+      judgeElement(gesture('cubic-bezier(0.23, 1, 0.32, 1)')).filter((f) => f.kind === 'inconclusive' || f.kind === 'ease-in'),
+      [],
+    );
     // a declared ease-in is measured in the same recording, whose real curve is an ease-out: on dense frames the fit rules the measured
     // ease-in out (no row of any kind for it); on sparse ones the row stands in for it with that recording's sparse cadence
     const measured = judgeElement(gesture('ease-in')).filter((f) => f.key === 'measured div.box');
     if (isDense(cadence)) assert.deepEqual(measured, []);
     else for (const f of measured) assert.ok(f.kind === 'inconclusive' && f.check === 'ease-in' && !isDense(f.cadence), JSON.stringify(f));
-    assert.ok(judgeElement(gesture('ease-in')).some((f) => f.key === 'declared left'), 'the declared curve itself is a finding');
+    assert.ok(
+      judgeElement(gesture('ease-in')).some((f) => f.key === 'declared left'),
+      'the declared curve itself is a finding',
+    );
   } finally {
     await context.close();
   }
@@ -267,7 +311,10 @@ test('every gesture of every audited control, focus included, reports the cadenc
     if (m.cadence) assert.ok(m.cadence.max >= m.cadence.median, `${name}: ${JSON.stringify(m.cadence)}`);
     else {
       assert.equal(name, 'press', `${name} carries no cadence`);
-      assert.ok(m.motion.every((e) => e.moves.every((mv) => mv.samples < 2)), `press: no cadence but motion ${JSON.stringify(m.motion)}`);
+      assert.ok(
+        m.motion.every((e) => e.moves.every((mv) => mv.samples < 2)),
+        `press: no cadence but motion ${JSON.stringify(m.motion)}`,
+      );
     }
   }
 });
@@ -288,11 +335,30 @@ test('a hard keyframe teleport is a jump on every dense run and at least an unde
 
 // Each press reloads the page for the next one: a request the last press started and that has not finished is lost, and the report says so.
 test('--click notes a request still pending when the page is reloaded for the next press, and stays silent when they finished', async () => {
-  const slow = await serve(FIXTURES, { hooks: { '/api/save': (req, res) => { setTimeout(() => { res.writeHead(204); res.end(); }, 2600); } } });
-  const quick = await serve(FIXTURES, { hooks: { '/api/save': (req, res) => { res.writeHead(204); res.end(); } } });
+  const slow = await serve(FIXTURES, {
+    hooks: {
+      '/api/save': (_req, res) => {
+        setTimeout(() => {
+          res.writeHead(204);
+          res.end();
+        }, 2600);
+      },
+    },
+  });
+  const quick = await serve(FIXTURES, {
+    hooks: {
+      '/api/save': (_req, res) => {
+        res.writeHead(204);
+        res.end();
+      },
+    },
+  });
   try {
     const late = await audit(`${slow.url}/click-count.html`, { click: '#save' });
-    assert.ok(late.notes.some((n) => /click #save: \d+ request\(s\) were still pending when the page was reloaded/.test(n)), late.notes.join(' | '));
+    assert.ok(
+      late.notes.some((n) => /click #save: \d+ request\(s\) were still pending when the page was reloaded/.test(n)),
+      late.notes.join(' | '),
+    );
     const prompt = await audit(`${quick.url}/click-count.html`, { click: '#save' });
     assert.ok(!prompt.notes.some((n) => /still pending/.test(n)), prompt.notes.join(' | '));
   } finally {

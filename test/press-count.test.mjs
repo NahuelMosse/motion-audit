@@ -10,7 +10,11 @@ import { EASINGS, FRAME, txElement } from './helpers/curves.mjs';
 
 const ease = EASINGS['ease-in-out'];
 // `bump`: a slow ramp with one mild skip of 35 % half-way: a step the speed test cannot settle when the frames are 67 ms apart.
-const series = { static: () => 0, easeOut: (t) => 200 * ease(Math.min(1, Math.max(0, t) / 500)), bump: (t) => 200 * (Math.min(1, 0.0012 * Math.max(0, t)) + (t >= 300 ? 0.35 : 0)) };
+const series = {
+  static: () => 0,
+  easeOut: (t) => 200 * ease(Math.min(1, Math.max(0, t) / 500)),
+  bump: (t) => 200 * (Math.min(1, 0.0012 * Math.max(0, t)) + (t >= 300 ? 0.35 : 0)),
+};
 const cadence = { dense: (n) => Array.from({ length: n }, (_, i) => (i - 3) * FRAME), sparse: (n) => Array.from({ length: n }, (_, i) => (i - 3) * 66.7) };
 
 // A page whose press yields `curve` sampled at `frames`; counts the presses its attempts make.
@@ -18,13 +22,17 @@ const page = (curve, frames, interrupt) => {
   const state = { presses: 0, attempts: 0 };
   const makeAttempt = () => {
     const attempt = async (trace) => {
-    state.attempts++;
-    state.presses += interrupt ? 2 : 1;
-    const t = frames(40);
-    const rec = { marks: interrupt ? [t[3], t[8]] : [t[3]], anims: [], mounted: 0, elems: [txElement(t, t.map(curve), { root: false, label: 'div.box' })] };
-    return { from: t[0], loaf: [], rec: trace ? rec : null };
+      state.attempts++;
+      state.presses += interrupt ? 2 : 1;
+      const t = frames(40);
+      const rec = { marks: interrupt ? [t[3], t[8]] : [t[3]], anims: [], mounted: 0, elems: [txElement(t, t.map(curve), { root: false, label: 'div.box' })] };
+      return { from: t[0], loaf: [], rec: trace ? rec : null };
     };
-    attempt.press = async () => { state.presses += 1; state.restores = (state.restores ?? 0) + 1; return true; };
+    attempt.press = async () => {
+      state.presses += 1;
+      state.restores = (state.restores ?? 0) + 1;
+      return true;
+    };
     return attempt;
   };
   return { state, measure: clickMeasurer({ page: {}, url: 'x', loadOptions: {} }, '#go', interrupt, makeAttempt) };
@@ -34,7 +42,10 @@ for (const interrupt of [false, true]) {
   const per = interrupt ? 2 : 1;
   test(`a recording that leaves nothing to decide costs exactly ${2 * per} presses at any cadence${interrupt ? ' (interrupt)' : ''}`, async () => {
     for (const [name, frames] of Object.entries(cadence)) {
-      for (const [shape, curve] of [['static', series.static], ['smooth ease at 60 Hz', series.easeOut]]) {
+      for (const [shape, curve] of [
+        ['static', series.static],
+        ['smooth ease at 60 Hz', series.easeOut],
+      ]) {
         if (shape !== 'static' && name === 'sparse') continue; // a sparse recording of a motion may be unresolved: next test
         const p = page(curve, frames, interrupt);
         await p.measure();
@@ -46,7 +57,10 @@ for (const interrupt of [false, true]) {
   test(`a motion the frames could not judge is recorded again within the cap${interrupt ? ', and the count stays even (interrupt)' : ''}`, async () => {
     const p = page(series.bump, cadence.sparse, interrupt);
     const result = await p.measure();
-    assert.ok(result.moved.some((e) => e.moves.some((m) => m.unresolved > 0)), 'the sparse motion is unresolved');
+    assert.ok(
+      result.moved.some((e) => e.moves.some((m) => m.unresolved > 0)),
+      'the sparse motion is unresolved',
+    );
     assert.ok(p.state.attempts > 2, 'it was recorded again');
     const firstMeasure = (2 + CLICK_RESOLVE_RETRIES) * per;
     assert.ok(p.state.presses <= firstMeasure, `${p.state.presses} presses in the first measurement`);
@@ -80,14 +94,14 @@ test('an odd count without --interrupt is restored by one more press; with --int
   // the worst case is already eight presses (four attempts, then two re-measures of two): the restore has nothing to add, never a ninth
   const worst = page(series.bump, cadence.sparse, false);
   await worst.measure();
-  for (const rerun of [1, 2]) await clickRerun(worst.measure, [])();
+  for (const _rerun of [1, 2]) await clickRerun(worst.measure, [])();
   assert.equal(worst.state.presses, 8);
   assert.equal(await worst.measure.restore(), false);
   assert.equal(worst.state.presses, 8);
   // seven presses (a measurement with one retry, then the two re-measures) become eight: the one step of the restore inside the cap
   const seven = page(series.bump, cadence.sparse, false);
   await seven.measure(1);
-  for (const rerun of [1, 2]) await clickRerun(seven.measure, [])();
+  for (const _rerun of [1, 2]) await clickRerun(seven.measure, [])();
   assert.equal(seven.state.presses, 7);
   assert.equal(await seven.measure.restore(), true);
   assert.equal(seven.state.presses, 8);

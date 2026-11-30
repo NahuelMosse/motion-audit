@@ -8,7 +8,11 @@ const withRest = (times) => [-2 * FRAME, -FRAME, ...times];
 
 test('a smooth strong ease-out never reports a jump at any sampling density', () => {
   for (const [name, ease] of Object.entries(EASINGS)) {
-    for (const [minF, maxF] of [[1, 1], [1, 3], [2, 4]]) {
+    for (const [minF, maxF] of [
+      [1, 1],
+      [1, 3],
+      [2, 4],
+    ]) {
       let withJumps = 0;
       for (let seed = 1; seed <= 150; seed++) {
         const rand = prng(seed * 7919);
@@ -27,7 +31,7 @@ test('a value that teleports mid-motion is a jump when sampled every frame', () 
   for (let seed = 1; seed <= 30; seed++) {
     const rand = prng(seed);
     const times = withRest(irregularTimes(rand, 0, 1000, 1, 1));
-    const v = times.map((t) => (t <= 0 ? 0 : Math.min(350, (200 * Math.min(1, t / 600)) + (t > 300 ? 150 : 0))));
+    const v = times.map((t) => (t <= 0 ? 0 : Math.min(350, 200 * Math.min(1, t / 600) + (t > 300 ? 150 : 0))));
     const r = analyzeSeries(times, v, 1);
     if (r?.jumps.length) found++;
   }
@@ -46,16 +50,37 @@ test('a toast that fades in, holds and fades out is a round trip with no jumps',
 
 test('analyzeSeries classifies the curve shapes of a settled motion', () => {
   const times = withRest(Array.from({ length: 40 }, (_, i) => i * FRAME));
-  const shape = (f) => analyzeSeries(times, times.map((t) => 100 * f(Math.max(0, t) / 500)), 1).shape;
-  assert.equal(shape((u) => Math.min(1, u)), 'linear');
-  assert.equal(shape((u) => 1 - (1 - Math.min(1, u)) ** 3), 'ease-out');
-  assert.equal(shape((u) => Math.min(1, u) ** 3), 'ease-in');
+  const shape = (f) =>
+    analyzeSeries(
+      times,
+      times.map((t) => 100 * f(Math.max(0, t) / 500)),
+      1,
+    ).shape;
+  assert.equal(
+    shape((u) => Math.min(1, u)),
+    'linear',
+  );
+  assert.equal(
+    shape((u) => 1 - (1 - Math.min(1, u)) ** 3),
+    'ease-out',
+  );
+  assert.equal(
+    shape((u) => Math.min(1, u) ** 3),
+    'ease-in',
+  );
   assert.equal(shape(bezier(0.23, 1, 0.32, 1)), 'ease-out');
 });
 
 test('a series that does not move produces nothing', () => {
   const times = withRest(Array.from({ length: 10 }, (_, i) => i * FRAME));
-  assert.equal(analyzeSeries(times, times.map(() => 5), 1), null);
+  assert.equal(
+    analyzeSeries(
+      times,
+      times.map(() => 5),
+      1,
+    ),
+    null,
+  );
 });
 
 test('easingKind recognises declared curves', () => {
@@ -91,7 +116,10 @@ test('a step between two intervals longer than the judging limit is unresolved, 
   const run = (dts) => {
     const times = [-2 * FRAME, -FRAME, ...at(dts)];
     const step = dts.findIndex((d, i) => d === 60 && i > 3);
-    const v = times.map((_, i) => { const k = i - 2; return k < 0 ? 0 : k <= step ? 6 * k : 6 * k + 150; });
+    const v = times.map((_, i) => {
+      const k = i - 2;
+      return k < 0 ? 0 : k <= step ? 6 * k : 6 * k + 150;
+    });
     return analyzeSeries(times, v, 1);
   };
   const sparse = run([40, 40, 40, 40, 120, 60, 120, 40, 40, 40, 40, 40, 40]);

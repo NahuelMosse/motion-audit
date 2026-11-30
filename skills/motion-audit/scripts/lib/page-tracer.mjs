@@ -6,11 +6,18 @@ export const tracer = (cfg) => {
     const PRIORITY = 'dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [role=tooltip], [popover], [aria-modal=true]';
     const ids = new WeakMap();
     let next = 1;
-    const idOf = (n) => { let i = ids.get(n); if (!i) {
-        i = next++;
-        ids.set(n, i);
-    } return i; };
-    const labelOf = (n) => `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ''}${[...n.classList].slice(0, 2).map((c) => `.${c}`).join('')}`;
+    const idOf = (n) => {
+        let i = ids.get(n);
+        if (!i) {
+            i = next++;
+            ids.set(n, i);
+        }
+        return i;
+    };
+    const labelOf = (n) => `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ''}${[...n.classList]
+        .slice(0, 2)
+        .map((c) => `.${c}`)
+        .join('')}`;
     const matrixOf = (value) => {
         const m = /^matrix(3d)?\(([^)]*)\)$/.exec(value);
         if (!m)
@@ -46,7 +53,20 @@ export const tracer = (cfg) => {
         }
         if (cs.rotate && cs.rotate !== 'none')
             rot += parseFloat(cs.rotate) || 0;
-        return [r.left + scrollX, r.top + scrollY, r.width, r.height, parseFloat(cs.opacity), tx, ty, sx, sy, rot, n.offsetWidth ?? r.width, n.offsetHeight ?? r.height];
+        return [
+            r.left + scrollX,
+            r.top + scrollY,
+            r.width,
+            r.height,
+            parseFloat(cs.opacity),
+            tx,
+            ty,
+            sx,
+            sy,
+            rot,
+            n.offsetWidth ?? r.width,
+            n.offsetHeight ?? r.height,
+        ];
     };
     const loaf = [];
     const loafSupported = typeof PerformanceObserver !== 'undefined' && (PerformanceObserver.supportedEntryTypes ?? []).includes('long-animation-frame');
@@ -54,7 +74,17 @@ export const tracer = (cfg) => {
     if (loafSupported) {
         loafObserver = new PerformanceObserver((list) => {
             for (const e of list.getEntries())
-                loaf.push([e.startTime, e.duration, (e.scripts ?? []).map((s) => ({ url: s.sourceURL, fn: s.sourceFunctionName, invoker: s.invoker, duration: Math.round(s.duration), forced: Math.round(s.forcedStyleAndLayoutDuration ?? 0) }))]);
+                loaf.push([
+                    e.startTime,
+                    e.duration,
+                    (e.scripts ?? []).map((s) => ({
+                        url: s.sourceURL,
+                        fn: s.sourceFunctionName,
+                        invoker: s.invoker,
+                        duration: Math.round(s.duration),
+                        forced: Math.round(s.forcedStyleAndLayoutDuration ?? 0),
+                    })),
+                ]);
         });
         loafObserver.observe({ type: 'long-animation-frame', buffered: true });
     }
@@ -130,7 +160,16 @@ export const tracer = (cfg) => {
                 const id = idOf(n);
                 let e = rec.elems.get(id);
                 if (!e) {
-                    e = { id, parent: n.parentElement ? idOf(n.parentElement) : 0, label: labelOf(n), tag: n.tagName, role: n.getAttribute('role'), root: n === rec.root, t: [], r: [] };
+                    e = {
+                        id,
+                        parent: n.parentElement ? idOf(n.parentElement) : 0,
+                        label: labelOf(n),
+                        tag: n.tagName,
+                        role: n.getAttribute('role'),
+                        root: n === rec.root,
+                        t: [],
+                        r: [],
+                    };
                     for (const c of COLS)
                         e[c] = [];
                     rec.elems.set(id, e);
@@ -138,7 +177,9 @@ export const tracer = (cfg) => {
                 const p = pose(n);
                 e.t.push(ts);
                 e.r.push(performance.now());
-                COLS.forEach((c, i) => e[c].push(p[i]));
+                COLS.forEach((c, i) => {
+                    e[c].push(p[i]);
+                });
             }
         }
         if (active().length)
@@ -146,8 +187,10 @@ export const tracer = (cfg) => {
         else
             running = false;
     };
-    const onClick = (e) => { for (const r of active())
-        r.marks.push(e.timeStamp); };
+    const onClick = (e) => {
+        for (const r of active())
+            r.marks.push(e.timeStamp);
+    };
     document.addEventListener('click', onClick, true);
     // Nodes added while a recording runs join it: a dialog mounted on open is the motion under test.
     const mounts = new MutationObserver((records) => {
@@ -175,7 +218,7 @@ export const tracer = (cfg) => {
         if (root)
             return [root, ...root.querySelectorAll('*')].filter((n) => !SKIP.has(n.tagName)).slice(0, subtreeCap);
         const rank = (n) => {
-            if ((hint && hint.contains(n)) || n.closest(PRIORITY))
+            if (hint?.contains(n) || n.closest(PRIORITY))
                 return 0;
             const r = n.getBoundingClientRect();
             return r.bottom > -innerHeight && r.top < 2 * innerHeight ? 1 : 2;
@@ -188,7 +231,11 @@ export const tracer = (cfg) => {
             const r = n.getBoundingClientRect();
             return r.width >= minSize && r.height >= minSize;
         });
-        return nodes.map((n) => [rank(n), n]).sort((x, y) => x[0] - y[0]).slice(0, pageCap).map((x) => x[1]);
+        return nodes
+            .map((n) => [rank(n), n])
+            .sort((x, y) => x[0] - y[0])
+            .slice(0, pageCap)
+            .map((x) => x[1]);
     };
     window.__mt = {
         loaf,
@@ -207,7 +254,9 @@ export const tracer = (cfg) => {
                 requestAnimationFrame(frame);
             }
         },
-        mark(name) { recs.get(name)?.marks.push(performance.now()); },
+        mark(name) {
+            recs.get(name)?.marks.push(performance.now());
+        },
         // Stops every observer and listener and removes the tracer from this document.
         dispose() {
             for (const r of recs.values())

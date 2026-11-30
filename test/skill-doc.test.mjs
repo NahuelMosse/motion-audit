@@ -7,7 +7,17 @@ import { ROOT } from './helpers/cli.mjs';
 
 const skill = readFileSync(join(ROOT, 'skills', 'motion-audit', 'SKILL.md'), 'utf8');
 
-const tableRows = () => skill.split('\n').filter((l) => /^\| `[a-z-]+` \|/.test(l)).map((l) => l.split('|').map((c) => c.trim()).filter(Boolean)).filter((r) => r.length === 4);
+const tableRows = () =>
+  skill
+    .split('\n')
+    .filter((l) => /^\| `[a-z-]+` \|/.test(l))
+    .map((l) =>
+      l
+        .split('|')
+        .map((c) => c.trim())
+        .filter(Boolean),
+    )
+    .filter((r) => r.length === 4);
 
 test('the kinds table of SKILL.md lists exactly the kinds in the registry with their default level and source', () => {
   const rows = tableRows();

@@ -16,7 +16,10 @@ export class ConfigError extends Error {
  * @param f
  * @returns `kind:hash`
  */
-export const fingerprint = (f) => `${f.kind}:${createHash('sha1').update(`${f.check ?? f.kind}\n${f.element}\n${f.key ?? ''}`).digest('hex').slice(0, 10)}`;
+export const fingerprint = (f) => `${f.kind}:${createHash('sha1')
+    .update(`${f.check ?? f.kind}\n${f.element}\n${f.key ?? ''}`)
+    .digest('hex')
+    .slice(0, 10)}`;
 const ID_PATTERN = /^([a-z-]+):[0-9a-f]{10}$/;
 const hasReason = (x) => typeof x?.reason === 'string' && x.reason.trim().length > 0;
 const rank = (level) => LEVELS.indexOf(level);
@@ -27,7 +30,9 @@ const rank = (level) => LEVELS.indexOf(level);
  * @throws {ConfigError}
  */
 export const validateConfig = (raw, source = CONFIG_FILE) => {
-    const fail = (m) => { throw new ConfigError(`${source}: ${m}`); };
+    const fail = (m) => {
+        throw new ConfigError(`${source}: ${m}`);
+    };
     if (!raw || typeof raw !== 'object' || Array.isArray(raw))
         fail('must be a JSON object');
     for (const k of Object.keys(raw))
@@ -99,12 +104,12 @@ export const loadConfig = (path, cwd = process.cwd()) => {
         raw = JSON.parse(readFileSync(file, 'utf8'));
     }
     catch (e) {
-        throw new ConfigError(`${file}: not valid JSON (${e instanceof SyntaxError ? 'syntax error; content not shown' : e.code ?? 'unreadable'})`);
+        throw new ConfigError(`${file}: not valid JSON (${e instanceof SyntaxError ? 'syntax error; content not shown' : (e.code ?? 'unreadable')})`);
     }
     return validateConfig(raw, file);
 };
 const globToRegExp = (g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
-const ignoreMatches = (rule, f) => (rule.id ? rule.id === f.id : rule.kind === f.kind && (!rule.element || globToRegExp(rule.element).test(f.element)));
+const ignoreMatches = (rule, f) => rule.id ? rule.id === f.id : rule.kind === f.kind && (!rule.element || globToRegExp(rule.element).test(f.element));
 // Raw findings -> final findings: default level, config severity, ignores. Returns
 // { findings, suppressed } where suppressed carries the reason of the rule that dropped it.
 export const finalize = (raw, config, { devServer = false } = {}) => {
@@ -127,7 +132,15 @@ export const finalize = (raw, config, { devServer = false } = {}) => {
         level = config.severity[f.kind] ?? level;
         if (level === 'off')
             continue;
-        const full = { id, level, kind: f.kind, ...(f.check ? { check: f.check } : {}), element: f.element, detail: f.detail, ...(f.cadence ? { cadence: f.cadence } : {}) };
+        const full = {
+            id,
+            level,
+            kind: f.kind,
+            ...(f.check ? { check: f.check } : {}),
+            element: f.element,
+            detail: f.detail,
+            ...(f.cadence ? { cadence: f.cadence } : {}),
+        };
         const rule = config.ignore.find((r) => ignoreMatches(r, full));
         if (rule)
             suppressed.push({ ...full, reason: rule.reason });

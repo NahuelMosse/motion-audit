@@ -32,7 +32,10 @@ after(async () => {
 const golden = JSON.parse(readFileSync(GOLDEN_PATH, 'utf8'));
 
 // With MOTION_REQUIRE_DENSE a run in which no recording was dense fails: a slow runner must not make everything tolerated.
-after(() => { const problems = requireSomeDense(); if (problems.length) throw new Error(`${problems[0]} (${JSON.stringify(densityTally())})`); });
+after(() => {
+  const problems = requireSomeDense();
+  if (problems.length) throw new Error(`${problems[0]} (${JSON.stringify(densityTally())})`);
+});
 
 // The fixtures that only have good motion (pure CSS transitions, eased out): a dense recording of them has no inconclusive row.
 const CLEAN = new Set(['good', 'drawer-good', 'shadcn-fixed', 'table-toast-cpu4', 'css-transitions', 'shadcn']);
@@ -40,7 +43,11 @@ const CLEAN = new Set(['good', 'drawer-good', 'shadcn-fixed', 'table-toast-cpu4'
 // The golden comparison of every matrix entry. The three-runs job (fixture-runs.mjs) compares each
 // of its runs to the same golden file, so a job that runs it sets MA_SKIP_GOLDEN to audit nothing twice.
 for (const [position, entry] of CLI_MATRIX.entries()) {
-  const skip = SMOKE_ONLY ? EXACT_ONLY_REASON : process.env.MA_SKIP_GOLDEN ? 'covered by the three-runs job (ubuntu, MOTION_REQUIRE_DENSE=1)' : !inShard(entry.name, position) && 'other shard';
+  const skip = SMOKE_ONLY
+    ? EXACT_ONLY_REASON
+    : process.env.MA_SKIP_GOLDEN
+      ? 'covered by the three-runs job (ubuntu, MOTION_REQUIRE_DENSE=1)'
+      : !inShard(entry.name, position) && 'other shard';
   test(`fixture ${entry.name} yields exactly the expected findings and exit code`, { skip }, async (t) => {
     const r = await runCli([`${srv.url}/${entry.fixture}`, ...entry.args, '--json']);
     assert.ok(r.report, r.stderr);
@@ -51,7 +58,8 @@ for (const [position, entry] of CLI_MATRIX.entries()) {
     assert.equal(r.code, got.exit);
     assert.deepEqual(got.problems, [], 'an inconclusive row breaks the rule of golden.mjs');
     // A pure CSS transition at 60 Hz gives no row at all: on these fixtures every inconclusive row must carry a sparse cadence of its own.
-    if (CLEAN.has(entry.name)) for (const f of r.report.findings.filter((x) => x.kind === 'inconclusive')) assert.equal(isDenseCadence(f.cadence), false, `${f.element}: ${f.detail}`);
+    if (CLEAN.has(entry.name))
+      for (const f of r.report.findings.filter((x) => x.kind === 'inconclusive')) assert.equal(isDenseCadence(f.cadence), false, `${f.element}: ${f.detail}`);
     if (got.standIns.length) t.diagnostic(`on a sparse recording an inconclusive row stands in for: ${got.standIns.join(', ')}`);
     if (got.extras.length) t.diagnostic(`on a sparse recording, extra inconclusive rows: ${got.extras.map((f) => f.element).join(', ')}`);
   });
@@ -61,7 +69,11 @@ for (const [position, entry] of CLI_MATRIX.entries()) {
 const withPage = async (fn) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
-  try { return await fn(page); } finally { await context.close(); }
+  try {
+    return await fn(page);
+  } finally {
+    await context.close();
+  }
 };
 const apiCalls = () => srv.stats.requests.filter((r) => r.includes('/api/'));
 
@@ -76,7 +88,10 @@ test('the default mode causes no request, no storage write and no state change o
     assert.deepEqual(apiCalls(), []);
     assert.equal(await page.evaluate(() => localStorage.length), before[0]);
     // The fixture reports every change of aria-pressed, aria-expanded and aria-selected while it runs.
-    assert.deepEqual(srv.stats.requests.filter((r) => r.includes('/api/state/')), []);
+    assert.deepEqual(
+      srv.stats.requests.filter((r) => r.includes('/api/state/')),
+      [],
+    );
   });
 });
 

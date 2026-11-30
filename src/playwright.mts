@@ -8,11 +8,14 @@ const here = dirname(fileURLToPath(import.meta.url));
 const PACKAGES = ['playwright', '@playwright/test', 'playwright-core'];
 
 export const versionAtLeast = (version: unknown, min: number[] = MIN_PLAYWRIGHT) => {
-  const [maj, mnr] = String(version).split('.').map((x) => parseInt(x, 10));
+  const [maj, mnr] = String(version)
+    .split('.')
+    .map((x) => parseInt(x, 10));
   return maj > min[0] || (maj === min[0] && mnr >= min[1]);
 };
 
-const isMissing = (e: unknown, name: string) => (e as NodeJS.ErrnoException | undefined)?.code === 'MODULE_NOT_FOUND' && String((e as Error).message).includes(`'${name}'`);
+const isMissing = (e: unknown, name: string) =>
+  (e as NodeJS.ErrnoException | undefined)?.code === 'MODULE_NOT_FOUND' && String((e as Error).message).includes(`'${name}'`);
 
 // Returns { chromium, version, from } or throws with the real reason.
 export const loadPlaywright = (env: NodeJS.ProcessEnv = process.env, cwd: string = process.cwd()) => {
@@ -20,17 +23,28 @@ export const loadPlaywright = (env: NodeJS.ProcessEnv = process.env, cwd: string
   for (const root of roots) {
     const req = createRequire(join(root, 'package.json'));
     for (const name of PACKAGES) {
-      let mod;
-      try { mod = req(name); } catch (e) {
+      let mod: any;
+      try {
+        mod = req(name);
+      } catch (e) {
         if (isMissing(e, name)) continue;
         throw new Error(`found ${name} under ${root} but it failed to load: ${(e as Error).message}`);
       }
       if (!mod?.chromium) continue;
       let version = null;
-      try { version = req(`${name}/package.json`).version; } catch (e) { if ((e as NodeJS.ErrnoException)?.code !== 'MODULE_NOT_FOUND' && (e as NodeJS.ErrnoException)?.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw e; }
-      if (version && !versionAtLeast(version)) throw new Error(`${name} ${version} under ${root} is too old: motion-audit needs Playwright >= ${MIN_PLAYWRIGHT.join('.')} (page.addInitScript returns the Disposable that removes the tracer from a page passed to audit())`);
+      try {
+        version = req(`${name}/package.json`).version;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException)?.code !== 'MODULE_NOT_FOUND' && (e as NodeJS.ErrnoException)?.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw e;
+      }
+      if (version && !versionAtLeast(version))
+        throw new Error(
+          `${name} ${version} under ${root} is too old: motion-audit needs Playwright >= ${MIN_PLAYWRIGHT.join('.')} (page.addInitScript returns the Disposable that removes the tracer from a page passed to audit())`,
+        );
       return { chromium: mod.chromium, version, from: root };
     }
   }
-  throw new Error(`Playwright not found (looked in ${roots.join(', ')}): \`npm i -D playwright && npx playwright install chromium\`, or set PLAYWRIGHT_ROOT to a project that has it`);
+  throw new Error(
+    `Playwright not found (looked in ${roots.join(', ')}): \`npm i -D playwright && npx playwright install chromium\`, or set PLAYWRIGHT_ROOT to a project that has it`,
+  );
 };

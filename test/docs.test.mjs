@@ -34,7 +34,10 @@ test('every command in the skill is allowed by allowed-tools in either shell', (
 });
 
 test('the docs say what the default mode and --click do to the page', () => {
-  for (const [name, text] of [['README', readme], ['SKILL.md', skill]]) {
+  for (const [name, text] of [
+    ['README', readme],
+    ['SKILL.md', skill],
+  ]) {
     assert.match(text, /hover/i, name);
     assert.match(text, /mouseenter|hover-bound|bound to hover/i, name);
     assert.match(text, /IntersectionObserver|scroll-bound/i, name);

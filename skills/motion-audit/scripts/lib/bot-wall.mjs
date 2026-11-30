@@ -29,7 +29,10 @@ const visibleText = (html) => html
 export const wallReason = ({ status, html }) => {
     if (status >= 400)
         return `status ${status}`;
-    const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1].replace(/\s+/g, ' ').trim() ?? '';
+    const title = html
+        .match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]
+        .replace(/\s+/g, ' ')
+        .trim() ?? '';
     if (TITLES.test(title))
         return `title "${title.slice(0, 60)}"`;
     const text = visibleText(html);

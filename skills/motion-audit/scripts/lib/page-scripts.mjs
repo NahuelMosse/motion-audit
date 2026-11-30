@@ -1,13 +1,13 @@
 // Functions evaluated inside the page (page.evaluate / handle.evaluate). Each one is serialised,
 // so it must not reference anything outside its own body: configuration comes in as an argument.
 // Inputs hidden behind a styled label are audited through the label.
-export const proxyOf = (n) => (n.matches('input') && getComputedStyle(n).opacity === '0' ? n.closest('label') ?? n : n);
+export const proxyOf = (n) => (n.matches('input') && getComputedStyle(n).opacity === '0' ? (n.closest('label') ?? n) : n);
 // Can this element be reached? state: 'ok' | 'hover-only' (opacity 0 but laid out: maybe revealed
 // by a hover on a container) | 'skip' with a reason.
 export const reachability = (n) => {
     if (n.disabled || n.getAttribute('aria-disabled') === 'true')
         return { state: 'skip', reason: 'disabled' };
-    const target = n.matches('input') && getComputedStyle(n).opacity === '0' ? n.closest('label') ?? n : n;
+    const target = n.matches('input') && getComputedStyle(n).opacity === '0' ? (n.closest('label') ?? n) : n;
     let transparent = false;
     for (let e = target; e; e = e.parentElement) {
         const c = getComputedStyle(e);
@@ -60,7 +60,10 @@ export const hitPoint = (n, points) => {
 };
 // A label without DOM indices: tag, id, text and the landmark it lives in.
 export const describeElement = (n) => {
-    const text = (n.getAttribute('aria-label') || n.textContent || n.getAttribute('placeholder') || n.getAttribute('name') || n.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 28);
+    const text = (n.getAttribute('aria-label') || n.textContent || n.getAttribute('placeholder') || n.getAttribute('name') || n.getAttribute('title') || '')
+        .trim()
+        .replace(/\s+/g, ' ')
+        .slice(0, 28);
     let where = '';
     for (let e = n.parentElement; e && e !== document.body; e = e.parentElement) {
         if (e.id) {
@@ -90,7 +93,11 @@ export const elementInfo = (n) => {
 };
 export const readTransition = (n) => {
     const cs = getComputedStyle(n);
-    return { properties: cs.transitionProperty.split(',').map((s) => s.trim()), durations: cs.transitionDuration, easings: cs.transitionTimingFunction.split(/,(?![^(]*\))/).map((s) => s.trim()) };
+    return {
+        properties: cs.transitionProperty.split(',').map((s) => s.trim()),
+        durations: cs.transitionDuration,
+        easings: cs.transitionTimingFunction.split(/,(?![^(]*\))/).map((s) => s.trim()),
+    };
 };
 export const cssPath = (n) => {
     const parts = [];
@@ -114,12 +121,15 @@ export const waitSettled = (n, { minMs, quietMs, capMs }) => new Promise((resolv
     const isInfinite = (a) => a.effect?.getComputedTiming().iterations === Infinity;
     const finiteRunning = () => roots.some((r) => r.getAnimations({ subtree: true }).some((a) => a.playState === 'running' && !isInfinite(a) && Number.isFinite(a.effect?.getComputedTiming().endTime)));
     const signature = () => {
-        const ambient = roots.flatMap((r) => r.getAnimations({ subtree: true })).filter(isInfinite).map((a) => a.effect.target);
+        const ambient = roots
+            .flatMap((r) => r.getAnimations({ subtree: true }))
+            .filter(isInfinite)
+            .map((a) => a.effect.target);
         const nodes = roots.flatMap((r) => [r, ...r.querySelectorAll('*')].slice(0, 40)).filter((e) => !ambient.some((a) => a === e || a?.contains(e)));
         const parts = nodes.map((e) => {
             const r = e.getBoundingClientRect();
             const c = getComputedStyle(e);
-            return [r.left, r.top, r.width, r.height].map((v) => v.toFixed(1)).join(',') + `,${c.opacity},${c.transform},${c.backgroundColor},${c.color},${c.boxShadow}`;
+            return `${[r.left, r.top, r.width, r.height].map((v) => v.toFixed(1)).join(',')},${c.opacity},${c.transform},${c.backgroundColor},${c.color},${c.boxShadow}`;
         });
         return `${document.documentElement.scrollHeight},${document.documentElement.scrollWidth}|${parts.join('|')}`;
     };
@@ -165,9 +175,14 @@ export const denyReason = (n, { selector, text, flags, named }) => {
     // A submit button of a form, wherever it sits (inside it or tied to it with form=): a default <button> submits.
     if (n.form && ['submit', 'image', 'reset'].includes(n.type))
         return 'submits or resets a form';
-    const byIds = (n.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean).map((id) => document.getElementById(id)?.textContent ?? '');
+    const byIds = (n.getAttribute('aria-labelledby') ?? '')
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((id) => document.getElementById(id)?.textContent ?? '');
     const inner = [...n.querySelectorAll('img[alt], [aria-label], svg title')].map((x) => x.getAttribute('alt') ?? x.getAttribute('aria-label') ?? x.textContent);
-    const names = [...byIds, n.getAttribute('aria-label'), n.textContent, n.getAttribute('title'), n.getAttribute('value'), n.getAttribute('alt'), ...inner].map((x) => (x ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const names = [...byIds, n.getAttribute('aria-label'), n.textContent, n.getAttribute('title'), n.getAttribute('value'), n.getAttribute('alt'), ...inner]
+        .map((x) => (x ?? '').replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
     const wording = names.find((x) => new RegExp(text, flags).test(x));
     if (wording)
         return `destructive or irreversible wording ("${wording.slice(0, 30)}")`;
@@ -234,22 +249,29 @@ export const scrollPass = async ({ step, stepMs, tail, maxScrollers }) => {
         const c = getComputedStyle(e);
         return /(auto|scroll)/.test(c.overflowY) && e.scrollHeight > e.clientHeight + 4 && e.clientHeight > 40;
     };
-    const inner = [...document.querySelectorAll('*')].filter((e) => e !== document.body && e !== document.documentElement && isScroller(e)).slice(0, maxScrollers);
-    const scrollerOf = (n) => { for (let e = n.parentElement; e; e = e.parentElement)
-        if (inner.includes(e))
-            return e; return null; };
+    const inner = [...document.querySelectorAll('*')]
+        .filter((e) => e !== document.body && e !== document.documentElement && isScroller(e))
+        .slice(0, maxScrollers);
+    const scrollerOf = (n) => {
+        for (let e = n.parentElement; e; e = e.parentElement)
+            if (inner.includes(e))
+                return e;
+        return null;
+    };
     const belowFold = (c) => {
         const s = scrollerOf(c);
         if (!s)
             return c.getBoundingClientRect().top + scrollY > innerHeight;
         return c.getBoundingClientRect().top - s.getBoundingClientRect().top + s.scrollTop > s.clientHeight;
     };
-    const sections = [...new Set([...document.querySelectorAll('h2, h3')].map((h) => h.closest('section, article, li, div') ?? h).filter(belowFold))]
-        .filter((c, _, all) => !all.some((o) => o !== c && o.contains(c)));
+    const sections = [...new Set([...document.querySelectorAll('h2, h3')].map((h) => h.closest('section, article, li, div') ?? h).filter(belowFold))].filter((c, _, all) => !all.some((o) => o !== c && o.contains(c)));
     const moved = new Set();
     const owner = (t) => sections.find((s) => s === t || s.contains(t));
-    const mark = (e) => { const s = owner(e.target); if (s)
-        moved.add(s); };
+    const mark = (e) => {
+        const s = owner(e.target);
+        if (s)
+            moved.add(s);
+    };
     document.addEventListener('animationstart', mark, true);
     document.addEventListener('transitionstart', mark, true);
     const mo = new MutationObserver((l) => {
@@ -265,11 +287,13 @@ export const scrollPass = async ({ step, stepMs, tail, maxScrollers }) => {
     mo.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['style'] });
     const from = performance.now();
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const settleAnimations = () => { for (const a of document.getAnimations()) {
-        const s = a.effect?.target && owner(a.effect.target);
-        if (s)
-            moved.add(s);
-    } };
+    const settleAnimations = () => {
+        for (const a of document.getAnimations()) {
+            const s = a.effect?.target && owner(a.effect.target);
+            if (s)
+                moved.add(s);
+        }
+    };
     for (let y = 0; y < document.documentElement.scrollHeight; y += step) {
         window.scrollTo(0, y);
         await wait(stepMs);
@@ -287,14 +311,26 @@ export const scrollPass = async ({ step, stepMs, tail, maxScrollers }) => {
     mo.disconnect();
     document.removeEventListener('animationstart', mark, true);
     document.removeEventListener('transitionstart', mark, true);
-    const keyframeLayout = [...new Set(document.getAnimations().flatMap((a) => (a.effect?.getKeyframes?.() ?? []).flatMap((k) => Object.keys(k)))
-            .filter((p) => /^(width|height|top|left|right|bottom|margin|padding|maxHeight|fontSize)/.test(p)))];
+    const keyframeLayout = [
+        ...new Set(document
+            .getAnimations()
+            .flatMap((a) => (a.effect?.getKeyframes?.() ?? []).flatMap((k) => Object.keys(k)))
+            .filter((p) => /^(width|height|top|left|right|bottom|margin|padding|maxHeight|fontSize)/.test(p))),
+    ];
     window.scrollTo(0, 0);
     const loaf = (window.__mt?.loaf ?? []).filter(([s]) => s >= from);
-    return { sections: sections.slice(0, 30).map((s) => ({ section: (s.querySelector('h2, h3')?.textContent ?? s.tagName).trim().slice(0, 40), animated: moved.has(s) })), loaf, keyframeLayout, scrollers: inner.length };
+    return {
+        sections: sections
+            .slice(0, 30)
+            .map((s) => ({ section: (s.querySelector('h2, h3')?.textContent ?? s.tagName).trim().slice(0, 40), animated: moved.has(s) })),
+        loaf,
+        keyframeLayout,
+        scrollers: inner.length,
+    };
 };
 // Text and images laid out but at opacity 0 (after the page was scrolled end to end).
-export const invisibleContent = () => [...document.querySelectorAll('h1, h2, h3, p, li, img')].filter((n) => {
+export const invisibleContent = () => [...document.querySelectorAll('h1, h2, h3, p, li, img')]
+    .filter((n) => {
     const r = n.getBoundingClientRect();
     if (r.width < 2 || r.height < 2 || n.closest('[aria-hidden="true"]'))
         return false;
@@ -307,9 +343,12 @@ export const invisibleContent = () => [...document.querySelectorAll('h1, h2, h3,
             shown = false;
     }
     return !shown;
-}).map((n) => `${n.tagName.toLowerCase()} "${(n.textContent || n.getAttribute('alt') || '').trim().slice(0, 30)}"`);
+})
+    .map((n) => `${n.tagName.toLowerCase()} "${(n.textContent || n.getAttribute('alt') || '').trim().slice(0, 30)}"`);
 // Infinite moving animations that keep running, except small rotate-only ones (spinners).
-export const infiniteAnimations = ({ spinnerPx }) => document.getAnimations().filter((a) => {
+export const infiniteAnimations = ({ spinnerPx }) => document
+    .getAnimations()
+    .filter((a) => {
     const t = a.effect?.target;
     if (a.effect?.getTiming?.().iterations !== Infinity || !t || a.playState !== 'running')
         return false;
@@ -321,10 +360,18 @@ export const infiniteAnimations = ({ spinnerPx }) => document.getAnimations().fi
     const frames = a.effect.getKeyframes?.() ?? [];
     if (!frames.some((f) => f.transform || f.translate || f.scale || f.rotate || f.left || f.top))
         return false;
-    const rotateOnly = frames.every((f) => !f.translate && !f.scale && !f.left && !f.top && (!f.transform || f.transform === 'none' || /^(rotate|rotateZ)\([^)]*\)(\s+(rotate|rotateZ)\([^)]*\))*$/.test(f.transform)));
+    const rotateOnly = frames.every((f) => !f.translate &&
+        !f.scale &&
+        !f.left &&
+        !f.top &&
+        (!f.transform || f.transform === 'none' || /^(rotate|rotateZ)\([^)]*\)(\s+(rotate|rotateZ)\([^)]*\))*$/.test(f.transform)));
     const r = t.getBoundingClientRect();
     return !(rotateOnly && r.width <= spinnerPx && r.height <= spinnerPx);
-}).map((a) => { const t = a.effect.target; return `${t.tagName.toLowerCase()}${t.id ? `#${t.id}` : ''}${t.classList[0] ? `.${t.classList[0]}` : ''}`; });
+})
+    .map((a) => {
+    const t = a.effect.target;
+    return `${t.tagName.toLowerCase()}${t.id ? `#${t.id}` : ''}${t.classList[0] ? `.${t.classList[0]}` : ''}`;
+});
 // Signs of a development server (HMR, dev-mode React): long frames there are not the product's.
 export const devSignals = () => {
     const signals = [];

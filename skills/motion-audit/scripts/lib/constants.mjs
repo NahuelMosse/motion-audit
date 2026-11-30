@@ -104,7 +104,13 @@ export const CONFIRM_MAJORITY = 2;
 export const REDUCED_SCALE_DELTA = 0.06;
 export const REDUCED_TRANSLATE_PX = 4;
 export const REDUCED_LOOP_SPINNER_PX = 64;
-export const HIT_TEST_POINTS = [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75]];
+export const HIT_TEST_POINTS = [
+    [0.5, 0.5],
+    [0.25, 0.5],
+    [0.75, 0.5],
+    [0.5, 0.25],
+    [0.5, 0.75],
+];
 export const CLIP_MARGIN_PX = 6;
 // Screenshots differ visibly when enough PIXEL_BLOCK_PX squares change, in their average colour, by more than
 // the tolerance. Averaging squares ignores anti-aliasing (a different text rasterisation keeps the mean colour).
@@ -112,7 +118,33 @@ export const PIXEL_BLOCK_PX = 8;
 export const PIXEL_CHANNEL_TOLERANCE = 24;
 export const PIXEL_MIN_BLOCKS = 2;
 export const CONTACT_SHEET_STEP_MS = 40;
-export const VISIBLE_PROPS = ['transform', 'translate', 'scale', 'rotate', 'opacity', 'background-color', 'background-image', 'color', 'box-shadow', 'border-color', 'outline-style', 'outline-width', 'outline-color', 'text-decoration-color', 'filter', 'width', 'height', 'padding-top', 'padding-left', 'margin-top', 'margin-left', 'top', 'left', 'letter-spacing', 'font-weight'];
+export const VISIBLE_PROPS = [
+    'transform',
+    'translate',
+    'scale',
+    'rotate',
+    'opacity',
+    'background-color',
+    'background-image',
+    'color',
+    'box-shadow',
+    'border-color',
+    'outline-style',
+    'outline-width',
+    'outline-color',
+    'text-decoration-color',
+    'filter',
+    'width',
+    'height',
+    'padding-top',
+    'padding-left',
+    'margin-top',
+    'margin-left',
+    'top',
+    'left',
+    'letter-spacing',
+    'font-weight',
+];
 export const LAYOUT_PROPS = /^(width|height|top|left|right|bottom|inset|margin|padding|max-height|max-width|min-height|min-width|font-size|font-weight|letter-spacing|border-width|line-height|gap)/;
 export const INTERACTIVE = 'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab], [role=switch], [role=menuitem], [role=checkbox], [role=link], [tabindex]:not([tabindex="-1"])';
 export const TOGGLE = '[aria-expanded], [aria-controls], [aria-pressed], summary, [data-toggle]';
@@ -122,17 +154,97 @@ export const TOGGLE = '[aria-expanded], [aria-controls], [aria-pressed], summary
 export const DENY_SELECTOR = '[type=submit], [type=image], [type=reset], [draggable=true], [role=slider], [role=separator], [role=scrollbar], input[type=range], input[type=file]';
 const DENY_WORDS = [
     // English
-    'delete', 'remove', 'destroy', 'discard', 'logout', 'log out', 'sign out', 'signout', 'unsubscribe', 'pay', 'buy', 'purchase', 'checkout', 'submit', 'send', 'confirm', 'archive', 'publish', 'deploy', 'reset', 'place order', 'subscribe', 'revoke', 'block',
+    'delete',
+    'remove',
+    'destroy',
+    'discard',
+    'logout',
+    'log out',
+    'sign out',
+    'signout',
+    'unsubscribe',
+    'pay',
+    'buy',
+    'purchase',
+    'checkout',
+    'submit',
+    'send',
+    'confirm',
+    'archive',
+    'publish',
+    'deploy',
+    'reset',
+    'place order',
+    'subscribe',
+    'revoke',
+    'block',
     // Spanish
-    'eliminar', 'elimina', 'borrar', 'borra', 'quitar', 'descartar', 'salir', 'cerrar sesión', 'cerrar sesion', 'desconectar', 'darse de baja', 'pagar', 'paga', 'comprar', 'compra', 'enviar', 'envía', 'envia', 'confirmar', 'confirma', 'publicar', 'publica', 'archivar', 'restablecer', 'realizar pedido', 'suscribir', 'revocar', 'bloquear',
+    'eliminar',
+    'elimina',
+    'borrar',
+    'borra',
+    'quitar',
+    'descartar',
+    'salir',
+    'cerrar sesión',
+    'cerrar sesion',
+    'desconectar',
+    'darse de baja',
+    'pagar',
+    'paga',
+    'comprar',
+    'compra',
+    'enviar',
+    'envía',
+    'envia',
+    'confirmar',
+    'confirma',
+    'publicar',
+    'publica',
+    'archivar',
+    'restablecer',
+    'realizar pedido',
+    'suscribir',
+    'revocar',
+    'bloquear',
     // Portuguese
-    'excluir', 'apagar', 'sair', 'encerrar sessão', 'encerrar sessao',
+    'excluir',
+    'apagar',
+    'sair',
+    'encerrar sessão',
+    'encerrar sessao',
     // French
-    'supprimer', 'effacer', 'déconnexion', 'deconnexion', 'se déconnecter', 'payer', 'acheter', 'envoyer', 'confirmer', 'publier', 'valider',
+    'supprimer',
+    'effacer',
+    'déconnexion',
+    'deconnexion',
+    'se déconnecter',
+    'payer',
+    'acheter',
+    'envoyer',
+    'confirmer',
+    'publier',
+    'valider',
     // German
-    'löschen', 'entfernen', 'abmelden', 'ausloggen', 'bezahlen', 'kaufen', 'senden', 'absenden', 'bestätigen', 'veröffentlichen',
+    'löschen',
+    'entfernen',
+    'abmelden',
+    'ausloggen',
+    'bezahlen',
+    'kaufen',
+    'senden',
+    'absenden',
+    'bestätigen',
+    'veröffentlichen',
     // Italian
-    'cancella', 'rimuovi', 'esci', 'paga', 'acquista', 'invia', 'conferma', 'pubblica',
+    'cancella',
+    'rimuovi',
+    'esci',
+    'paga',
+    'acquista',
+    'invia',
+    'conferma',
+    'pubblica',
 ];
 export const DENY_TEXT = new RegExp(`(?<!\\p{L})(?:${DENY_WORDS.join('|')})(?!\\p{L})`, 'iu');
 // Controls that must have an accessible name to be pressed: an unnamed one may be a trash can.

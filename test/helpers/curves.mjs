@@ -10,7 +10,8 @@ export const bezier = (x1, y1, x2, y2) => {
     let hi = 1;
     for (let i = 0; i < 40; i++) {
       const mid = (lo + hi) / 2;
-      if (at(mid, x1, x2) < u) lo = mid; else hi = mid;
+      if (at(mid, x1, x2) < u) lo = mid;
+      else hi = mid;
     }
     return at((lo + hi) / 2, y1, y2);
   };
@@ -50,5 +51,24 @@ export const irregularTimes = (rand, from, to, minFrames, maxFrames) => {
 // A tracer element record with only translateX moving.
 export const txElement = (t, tx, extra = {}) => {
   const flat = (x) => t.map(() => x);
-  return { id: 1, parent: 0, label: 'div.panel', root: false, t, left: flat(0), top: flat(0), width: flat(100), height: flat(100), opacity: flat(1), tx, ty: flat(0), sx: flat(1), sy: flat(1), rot: flat(0), ow: flat(100), oh: flat(100), ...extra };
+  return {
+    id: 1,
+    parent: 0,
+    label: 'div.panel',
+    root: false,
+    t,
+    left: flat(0),
+    top: flat(0),
+    width: flat(100),
+    height: flat(100),
+    opacity: flat(1),
+    tx,
+    ty: flat(0),
+    sx: flat(1),
+    sy: flat(1),
+    rot: flat(0),
+    ow: flat(100),
+    oh: flat(100),
+    ...extra,
+  };
 };

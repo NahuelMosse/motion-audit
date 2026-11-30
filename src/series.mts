@@ -1,11 +1,35 @@
 // Pure trajectory analysis: one property sampled over time, curve classification, jump detection.
 import type { Dict } from './types.mjs';
-import { LONG_FRAME_STEP_SLACK_MS, FRAME_MS, DENSE_MAX_MS, SERIES_JUMP_MAX_DT_MS, SERIES_PEAK_SLOPE, SERIES_NEIGHBOUR_RATIO, JUMP_MIN_SHARE, OVERSHOOT_SPRING_PCT, REMOUNT_GAP_FRAMES } from './constants.mjs';
+import {
+  LONG_FRAME_STEP_SLACK_MS,
+  FRAME_MS,
+  DENSE_MAX_MS,
+  SERIES_JUMP_MAX_DT_MS,
+  SERIES_PEAK_SLOPE,
+  SERIES_NEIGHBOUR_RATIO,
+  JUMP_MIN_SHARE,
+  OVERSHOOT_SPRING_PCT,
+  REMOUNT_GAP_FRAMES,
+} from './constants.mjs';
 
-export interface Jump { atMs: number; size: number }
+export interface Jump {
+  atMs: number;
+  size: number;
+}
 export interface SeriesResult {
-  from: number; to: number; startT: number; firstT: number; durationMs: number; samples: number; easeInTie: boolean;
-  cadence: { median: number; max: number }; overshootPct: number; shape: string; settled: boolean; jumps: Jump[]; unresolved: number;
+  from: number;
+  to: number;
+  startT: number;
+  firstT: number;
+  durationMs: number;
+  samples: number;
+  easeInTie: boolean;
+  cadence: { median: number; max: number };
+  overshootPct: number;
+  shape: string;
+  settled: boolean;
+  jumps: Jump[];
+  unresolved: number;
 }
 export type Move = SeriesResult & { prop: string };
 
@@ -17,14 +41,44 @@ export const median = (a: number[]) => {
 };
 
 export const COLS: string[] = ['left', 'top', 'width', 'height', 'opacity', 'tx', 'ty', 'sx', 'sy', 'rot', 'ow', 'oh'];
-export const PROP_OF: Record<string, string> = { left: 'left', top: 'top', width: 'width', height: 'height', opacity: 'opacity', tx: 'translateX', ty: 'translateY', sx: 'scaleX', sy: 'scaleY', rot: 'rotate', ow: 'layoutWidth', oh: 'layoutHeight' };
-export const EPS: Record<string, number> = { left: 1, top: 1, width: 1, height: 1, translateX: 1, translateY: 1, scaleX: 0.01, scaleY: 0.01, rotate: 1, opacity: 0.02, layoutWidth: 1, layoutHeight: 1 };
+export const PROP_OF: Record<string, string> = {
+  left: 'left',
+  top: 'top',
+  width: 'width',
+  height: 'height',
+  opacity: 'opacity',
+  tx: 'translateX',
+  ty: 'translateY',
+  sx: 'scaleX',
+  sy: 'scaleY',
+  rot: 'rotate',
+  ow: 'layoutWidth',
+  oh: 'layoutHeight',
+};
+export const EPS: Record<string, number> = {
+  left: 1,
+  top: 1,
+  width: 1,
+  height: 1,
+  translateX: 1,
+  translateY: 1,
+  scaleX: 0.01,
+  scaleY: 0.01,
+  rotate: 1,
+  opacity: 0.02,
+  layoutWidth: 1,
+  layoutHeight: 1,
+};
 
 const SHAPES: [string, (u: number) => number][] = [
   ['linear', (u: number) => u],
-  ['ease-out', (u: number) => 1 - (1 - u) ** 2], ['ease-out', (u: number) => 1 - (1 - u) ** 3], ['ease-out', (u: number) => 1 - (1 - u) ** 5],
-  ['ease-in', (u: number) => u ** 2], ['ease-in', (u: number) => u ** 3],
-  ['ease-in-out', (u: number) => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2)], ['ease-in-out', (u: number) => (u < 0.5 ? 4 * u ** 3 : 1 - 4 * (1 - u) ** 3)],
+  ['ease-out', (u: number) => 1 - (1 - u) ** 2],
+  ['ease-out', (u: number) => 1 - (1 - u) ** 3],
+  ['ease-out', (u: number) => 1 - (1 - u) ** 5],
+  ['ease-in', (u: number) => u ** 2],
+  ['ease-in', (u: number) => u ** 3],
+  ['ease-in-out', (u: number) => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2)],
+  ['ease-in-out', (u: number) => (u < 0.5 ? 4 * u ** 3 : 1 - 4 * (1 - u) ** 3)],
 ];
 
 // The curve family that fits a settled motion best. The animation began somewhere after the last unmoved
@@ -57,13 +111,14 @@ const bestShape = (t: number[], v: number[], start: number, settle: number) => {
 };
 
 // Angles read from a matrix wrap at +-180 degrees: unwrap so a spinning element is a smooth series.
-export const unwrap = (v: number[]) => v.reduce((out: number[], x, i) => {
-  if (!i) return [x];
-  let y = x;
-  while (y - out[i - 1] > 180) y -= 360;
-  while (y - out[i - 1] < -180) y += 360;
-  return [...out, y];
-}, []);
+export const unwrap = (v: number[]) =>
+  v.reduce((out: number[], x, i) => {
+    if (!i) return [x];
+    let y = x;
+    while (y - out[i - 1] > 180) y -= 360;
+    while (y - out[i - 1] < -180) y += 360;
+    return [...out, y];
+  }, []);
 
 // Jumps of a settled motion. Velocity is taken per millisecond, so irregular sampling does not
 // change it; only intervals short enough to bound the instantaneous velocity count. A jump is a
@@ -86,7 +141,10 @@ const findJumps = (t: number[], v: number[], start: number, settle: number, amp:
     const read = reads[k] - reads[k - 1];
     return dt > 0 && dt <= SERIES_JUMP_MAX_DT_MS && read <= SERIES_JUMP_MAX_DT_MS ? Math.abs(v[k] - v[k - 1]) / dt : null;
   };
-  const fast = (k: number) => { const x = velocity(k); return x !== null && x >= peak * avgVelocity; };
+  const fast = (k: number) => {
+    const x = velocity(k);
+    return x !== null && x >= peak * avgVelocity;
+  };
   for (let k = start + 1; k <= settle; k++) {
     // Chromium can sample a frame in the middle of a teleport: the step spreads over consecutive intervals that are each
     // faster than any curve peaks. They are one jump, compared with the intervals on both sides of the run.
@@ -99,7 +157,8 @@ const findJumps = (t: number[], v: number[], start: number, settle: number, amp:
         const after = velocity(end + 1);
         const run = total / (t[end] - t[k - 1]);
         if (before === null || after === null) unresolved++;
-        else if (run >= SERIES_NEIGHBOUR_RATIO * before && run >= SERIES_NEIGHBOUR_RATIO * after) jumps.push({ atMs: round(t[k] - t0, 0), size: round(total, 2) });
+        else if (run >= SERIES_NEIGHBOUR_RATIO * before && run >= SERIES_NEIGHBOUR_RATIO * after)
+          jumps.push({ atMs: round(t[k] - t0, 0), size: round(total, 2) });
       }
       k = end;
       continue;
@@ -107,14 +166,23 @@ const findJumps = (t: number[], v: number[], start: number, settle: number, amp:
     const step = Math.abs(v[k] - v[k - 1]);
     if (step < JUMP_MIN_SHARE * amp) continue;
     const vel = velocity(k);
-    if (vel === null) { unresolved++; continue; }
+    if (vel === null) {
+      unresolved++;
+      continue;
+    }
     // Both neighbours must be judged too: a step between long intervals is not told from a steep easing.
     const neighbours = [velocity(k - 1), velocity(k + 1)];
-    if (neighbours.includes(null)) { unresolved++; continue; }
+    if (neighbours.includes(null)) {
+      unresolved++;
+      continue;
+    }
     if (neighbours.some((x) => vel < SERIES_NEIGHBOUR_RATIO * x!)) continue;
     // Sampled frame by frame (60 Hz) all along, a step slower than a jump is settled: it is no jump. With any longer
     // interval in the motion (a 30 fps machine, a stall) the question stays open.
-    if (vel < peak * avgVelocity) { if (!dense) unresolved++; continue; }
+    if (vel < peak * avgVelocity) {
+      if (!dense) unresolved++;
+      continue;
+    }
     jumps.push({ atMs: round(t[k] - t0, 0), size: round(step, 2) });
   }
   return { jumps, unresolved };
@@ -126,7 +194,9 @@ const findJumps = (t: number[], v: number[], start: number, settle: number, amp:
 const legJumps = (t: number[], v: number[], eps: number, t0: number, reads = t) => {
   const first = v[0];
   let peak = 0;
-  v.forEach((x, i) => { if (Math.abs(x - first) > Math.abs(v[peak] - first)) peak = i; });
+  v.forEach((x, i) => {
+    if (Math.abs(x - first) > Math.abs(v[peak] - first)) peak = i;
+  });
   const tol = Math.abs(v[peak] - first) * 0.005;
   let arrive = peak;
   while (arrive > 0 && Math.abs(v[arrive - 1] - v[peak]) <= tol) arrive--;
@@ -134,7 +204,10 @@ const legJumps = (t: number[], v: number[], eps: number, t0: number, reads = t) 
   while (depart < v.length - 1 && Math.abs(v[depart + 1] - v[peak]) <= tol) depart++;
   const out: Jump[] = [];
   let unresolved = 0;
-  for (const [a, b] of [[0, arrive], [depart, v.length - 1]]) {
+  for (const [a, b] of [
+    [0, arrive],
+    [depart, v.length - 1],
+  ]) {
     const leg = analyzeSeries(t.slice(a, b + 1), v.slice(a, b + 1), eps, [], [], reads.slice(a, b + 1));
     for (const j of leg?.jumps ?? []) out.push({ atMs: round(leg!.startT + j.atMs - t0, 0), size: j.size });
     unresolved += leg?.unresolved ?? 0;
@@ -155,7 +228,10 @@ const cutJumps = (t: number[], v: number[], cuts: number[], eps: number, range: 
     const step = Math.abs(v[c] - v[c - 1]);
     const moving = Math.abs(v[c - 1] - v[c - 2]) > eps;
     if (!(moving && step >= Math.max(JUMP_MIN_SHARE * range, 3 * eps))) continue;
-    if (![c - 1, c, c + 1].every(judged)) { unresolved++; continue; }
+    if (![c - 1, c, c + 1].every(judged)) {
+      unresolved++;
+      continue;
+    }
     jumps.push({ atMs: round(t[c] - t0, 0), size: round(step, 2) });
   }
   return { jumps, unresolved };
@@ -177,7 +253,14 @@ const cadenceOf = (t: number[]) => {
  * @param longFrames `[startMs, durationMs]` of the recording's long frames
  * @param reads times the values were read at, when they differ from `t`
  */
-export const analyzeSeries = (t: number[], v: number[], eps: number, cuts: number[] = [], longFrames: number[][] = [], reads: number[] = t): SeriesResult | null => {
+export const analyzeSeries = (
+  t: number[],
+  v: number[],
+  eps: number,
+  cuts: number[] = [],
+  longFrames: number[][] = [],
+  reads: number[] = t,
+): SeriesResult | null => {
   const n = v.length;
   if (n < 4) return null;
   const first = v[0];
@@ -228,7 +311,21 @@ export const analyzeSeries = (t: number[], v: number[], eps: number, cuts: numbe
       return !longFrames.some(([s, len]) => s <= to + LONG_FRAME_STEP_SLACK_MS && s + len >= from - LONG_FRAME_STEP_SLACK_MS);
     });
   }
-  return { from: round(v[start - 1], 2), to: round(final, 2), startT: t0, firstT: t[start], durationMs: round(t[settle] - t0, 0), samples: settle - start + 1, easeInTie, cadence: cadenceOf(t.slice(start - 1, settle + 1)), overshootPct, shape, settled, jumps, unresolved };
+  return {
+    from: round(v[start - 1], 2),
+    to: round(final, 2),
+    startT: t0,
+    firstT: t[start],
+    durationMs: round(t[settle] - t0, 0),
+    samples: settle - start + 1,
+    easeInTie,
+    cadence: cadenceOf(t.slice(start - 1, settle + 1)),
+    overshootPct,
+    shape,
+    settled,
+    jumps,
+    unresolved,
+  };
 };
 
 // Whether a move is an animation: seen in more than one frame and longer than two 60 Hz frames. A change seen in a
@@ -259,23 +356,30 @@ export const joinRemounts = (elems: Dict[]): Dict[] => {
   for (const a of [...elems].sort((x, y) => x.t.at(-1) - y.t.at(-1))) {
     if (a.root || frameOf.get(a.t.at(-1))! >= frames.length - 2) continue;
     const gap = (b: Dict) => frameOf.get(b.t[0])! - frameOf.get(a.t.at(-1))!;
-    const b = elems.filter((x) => x !== a && !x.root && !taken.has(x) && x.parent === a.parent && kindOf(x) === kindOf(a) && gap(x) > 0 && gap(x) <= REMOUNT_GAP_FRAMES).sort((x, y) => x.t[0] - y.t[0])[0];
-    if (b) { next.set(a, b); taken.add(b); }
-  }
-  return elems.filter((e) => !taken.has(e)).map((head) => {
-    if (!next.has(head)) return head;
-    const joined: Dict = { ...head, cuts: [] };
-    for (const c of COLS) joined[c] = [...head[c]];
-    joined.t = [...head.t];
-    joined.r = [...(head.r ?? head.t)];
-    for (let e = next.get(head); e; e = next.get(e)) {
-      joined.cuts.push(joined.t.length);
-      joined.t.push(...e.t);
-      joined.r.push(...(e.r ?? e.t));
-      for (const c of COLS) joined[c].push(...e[c]);
+    const b = elems
+      .filter((x) => x !== a && !x.root && !taken.has(x) && x.parent === a.parent && kindOf(x) === kindOf(a) && gap(x) > 0 && gap(x) <= REMOUNT_GAP_FRAMES)
+      .sort((x, y) => x.t[0] - y.t[0])[0];
+    if (b) {
+      next.set(a, b);
+      taken.add(b);
     }
-    return joined;
-  });
+  }
+  return elems
+    .filter((e) => !taken.has(e))
+    .map((head) => {
+      if (!next.has(head)) return head;
+      const joined: Dict = { ...head, cuts: [] };
+      for (const c of COLS) joined[c] = [...head[c]];
+      joined.t = [...head.t];
+      joined.r = [...(head.r ?? head.t)];
+      for (let e = next.get(head); e; e = next.get(e)) {
+        joined.cuts.push(joined.t.length);
+        joined.t.push(...e.t);
+        joined.r.push(...(e.r ?? e.t));
+        for (const c of COLS) joined[c].push(...e[c]);
+      }
+      return joined;
+    });
 };
 
 /**
@@ -284,7 +388,10 @@ export const joinRemounts = (elems: Dict[]): Dict[] => {
  * @param rec a recording from the page tracer
  * @param options
  */
-export const analyzeRecording = (rec: { elems?: Dict[] } | null | undefined, { longFrames = [] }: { longFrames?: number[][] } = {}) => joinRemounts(rec?.elems ?? []).map((e) => analyzeElement(e, longFrames)).filter(Boolean);
+export const analyzeRecording = (rec: { elems?: Dict[] } | null | undefined, { longFrames = [] }: { longFrames?: number[][] } = {}) =>
+  joinRemounts(rec?.elems ?? [])
+    .map((e) => analyzeElement(e, longFrames))
+    .filter(Boolean);
 
 /**
  * 'ease-in' when the curve starts slower than it ends; 'linear'; otherwise 'ok'.

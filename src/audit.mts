@@ -3,11 +3,39 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
-  CONFIRM_MAJORITY, CONFIRM_RUNS, DEFAULT_MAX_ELEMENTS, FRAME_NOISE_FACTOR, INTERACTIVE, LONG_FRAME_MS, MIN_PLAYWRIGHT, MAX_TOGGLES, NOISY_UNATTRIBUTED_MS, ENV_NOISE_MIN_ELEMENTS, RECOUNT_AFTER_MS, SCHEMA_VERSION,
-  SCROLL_STEP_MS, SCROLL_STEP_PX, SCROLL_TAIL_MS, TOGGLE, VIEWPORT,
+  CONFIRM_MAJORITY,
+  CONFIRM_RUNS,
+  DEFAULT_MAX_ELEMENTS,
+  FRAME_NOISE_FACTOR,
+  INTERACTIVE,
+  LONG_FRAME_MS,
+  MIN_PLAYWRIGHT,
+  MAX_TOGGLES,
+  NOISY_UNATTRIBUTED_MS,
+  ENV_NOISE_MIN_ELEMENTS,
+  RECOUNT_AFTER_MS,
+  SCHEMA_VERSION,
+  SCROLL_STEP_MS,
+  SCROLL_STEP_PX,
+  SCROLL_TAIL_MS,
+  TOGGLE,
+  VIEWPORT,
 } from './constants.mjs';
 import { UsageError } from './args.mjs';
-import { AuditError, TRACER_CONFIG, createPixelComparer, calibrateFrames, idleFrameNoise, createPseudoStates, describeLong, load, longFramesBetween, sameLocation, setUnattributedLimit, unattributedLimit } from './browser.mjs';
+import {
+  AuditError,
+  TRACER_CONFIG,
+  createPixelComparer,
+  calibrateFrames,
+  idleFrameNoise,
+  createPseudoStates,
+  describeLong,
+  load,
+  longFramesBetween,
+  sameLocation,
+  setUnattributedLimit,
+  unattributedLimit,
+} from './browser.mjs';
 import { baselineIds, readReport } from './compare.mjs';
 import { finalize, loadConfig, validateConfig } from './config.mjs';
 import { inconsistencies, judgeElement } from './judge.mjs';
@@ -34,8 +62,16 @@ const confirm = async (first: Dict, aspects: Record<string, (r: Dict) => boolean
   return later;
 };
 
-const unresolvedMoves = (el: Dict) => Object.entries<Dict>(el.moments).flatMap(([moment, d]) => d.motion.flatMap((e: Dict) => e.moves.filter((m: Dict) => m.unresolved > 0 && !m.jumps.length).map((m: Dict) => ({ moment, label: e.label, prop: m.prop, cadence: m.cadence }))));
-const jumpKeys = (el: Dict) => Object.entries<Dict>(el.moments).flatMap(([m, d]) => d.motion.flatMap((e: Dict) => e.moves.flatMap((mv: Dict) => mv.jumps.map(() => `${m}|${e.label}|${mv.prop}`))));
+const unresolvedMoves = (el: Dict) =>
+  Object.entries<Dict>(el.moments).flatMap(([moment, d]) =>
+    d.motion.flatMap((e: Dict) =>
+      e.moves.filter((m: Dict) => m.unresolved > 0 && !m.jumps.length).map((m: Dict) => ({ moment, label: e.label, prop: m.prop, cadence: m.cadence })),
+    ),
+  );
+const jumpKeys = (el: Dict) =>
+  Object.entries<Dict>(el.moments).flatMap(([m, d]) =>
+    d.motion.flatMap((e: Dict) => e.moves.flatMap((mv: Dict) => mv.jumps.map(() => `${m}|${e.label}|${mv.prop}`))),
+  );
 // Long frames are confirmed per gesture: a frame that shows up in the press of one run and in the
 // focus of the next is two borderline frames, not one confirmed long frame.
 const elementAspects = (first: Dict): Record<string, (r: Dict) => boolean> => ({
@@ -75,8 +111,8 @@ export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Pro
   const max = o.max ?? DEFAULT_MAX_ELEMENTS;
 
   let browser = null;
-  let context;
-  let page;
+  let context: any;
+  let page: any;
   let url: string;
   let initScript = null;
   let throttle = null;
@@ -90,7 +126,10 @@ export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Pro
     // Before Playwright 1.59 addInitScript returns nothing and a script cannot be removed: find out with an empty
     // one (harmless if left behind) before the tracer is added.
     const probe = await page.addInitScript(() => {});
-    if (typeof probe?.dispose !== 'function') throw new AuditError(`audit(page) needs Playwright ${MIN_PLAYWRIGHT.join('.')} or later: the page's Playwright cannot remove the tracer it installs (addInitScript returned no Disposable). Upgrade it, or pass a URL`);
+    if (typeof probe?.dispose !== 'function')
+      throw new AuditError(
+        `audit(page) needs Playwright ${MIN_PLAYWRIGHT.join('.')} or later: the page's Playwright cannot remove the tracer it installs (addInitScript returned no Disposable). Upgrade it, or pass a URL`,
+      );
     await probe.dispose();
     initScript = await page.addInitScript(tracer, TRACER_CONFIG);
   } else {
@@ -116,22 +155,32 @@ export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Pro
     const noise = Math.max(await calibrateFrames(context), await idleFrameNoise(page));
     const unattributedMs = Math.max(noise >= LONG_FRAME_MS ? NOISY_UNATTRIBUTED_MS : LONG_FRAME_MS, Math.ceil(noise * FRAME_NOISE_FACTOR));
     setUnattributedLimit(page, unattributedMs);
-    if (unattributedMs > LONG_FRAME_MS) notes.push(`this machine or page is noisy (frames of ${Math.round(noise)} ms with nothing happening): frames with no application script count only above ${unattributedMs} ms`);
+    if (unattributedMs > LONG_FRAME_MS)
+      notes.push(
+        `this machine or page is noisy (frames of ${Math.round(noise)} ms with nothing happening): frames with no application script count only above ${unattributedMs} ms`,
+      );
     const ctx = { page, context, pseudo, pixels, url, interact: Boolean(o.interact), loadOptions, notes };
     const devServer = await page.evaluate(devSignals);
-    if (devServer.length) notes.push(`development build detected (${devServer.join(', ')}): long frames are reported as warnings; audit a production build (next start, vite preview) for them to count`);
+    if (devServer.length)
+      notes.push(
+        `development build detected (${devServer.join(', ')}): long frames are reported as warnings; audit a production build (next start, vite preview) for them to count`,
+      );
     const loafSupported = await page.evaluate(() => window.__mt.loafSupported);
     const raw: (Dict & { kind: string; element: string })[] = [];
     const add = (kind: string, element: string, detail: string, key: string) => raw.push({ kind, element, detail, key });
     const coverage: Coverage = { candidates: 0, audited: 0, errored: 0, skipped: {}, max, toggles: { candidates: 0, probed: 0, skipped: {} } };
     const skip = (reason: string, example?: string) => {
-      const s = (coverage.skipped[reason] ??= { count: 0, examples: [] });
+      coverage.skipped[reason] ??= { count: 0, examples: [] };
+      const s = coverage.skipped[reason];
       s.count++;
       if (example && s.examples.length < MAX_SKIP_EXAMPLES) s.examples.push(example);
     };
 
     // Scroll the page end to end: entrances, long frames, content that stays invisible.
-    const scrollOnce = async () => { const r = await page.evaluate(scrollPass, SCROLL_OPTIONS); return { ...r, long: longFramesBetween(r.loaf, 0, Infinity, unattributedLimit(page)) }; };
+    const scrollOnce = async () => {
+      const r = await page.evaluate(scrollPass, SCROLL_OPTIONS);
+      return { ...r, long: longFramesBetween(r.loaf, 0, Infinity, unattributedLimit(page)) };
+    };
     let scroll = await scrollOnce();
     if (scroll.long.length) {
       const later = [];
@@ -142,9 +191,20 @@ export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Pro
 
     // Controls.
     const controlsLoad = await load(page, url, loadOptions);
-    const findHandles = async () => (o.only?.length ? (await Promise.all(o.only.map(async (s: string) => {
-      try { return await page.$$(s); } catch (e) { throw new UsageError(`--only "${s}" is not a valid selector: ${(e as Error).message.split('\n')[0]}`); }
-    }))).flat() : page.$$(INTERACTIVE));
+    const findHandles = async () =>
+      o.only?.length
+        ? (
+            await Promise.all(
+              o.only.map(async (s: string) => {
+                try {
+                  return await page.$$(s);
+                } catch (e) {
+                  throw new UsageError(`--only "${s}" is not a valid selector: ${(e as Error).message.split('\n')[0]}`);
+                }
+              }),
+            )
+          ).flat()
+        : page.$$(INTERACTIVE);
     const handles = await findHandles();
     coverage.candidates = handles.length;
     const elements: Dict[] = [];
@@ -153,21 +213,36 @@ export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Pro
     const seenPaths = new Set();
     let navigated = false;
     for (const h of handles) {
-      if (navigated) { skip('page navigated during the audit'); continue; }
-      if (elements.length >= max) { skip(`beyond --max ${max}`); continue; }
-      let label;
+      if (navigated) {
+        skip('page navigated during the audit');
+        continue;
+      }
+      if (elements.length >= max) {
+        skip(`beyond --max ${max}`);
+        continue;
+      }
+      let label: any;
       try {
         const reach = await h.evaluate(reachability);
         label = await h.evaluate(describeElement);
-        if (reach.state === 'skip') { skip(reach.reason, label); continue; }
+        if (reach.state === 'skip') {
+          skip(reach.reason, label);
+          continue;
+        }
         const path = await h.evaluate(cssPath);
-        if (seenPaths.has(path)) { coverage.candidates--; continue; }
+        if (seenPaths.has(path)) {
+          coverage.candidates--;
+          continue;
+        }
         seenPaths.add(path);
         const n = (labels.get(label) ?? 0) + 1;
         labels.set(label, n);
         const unique = n > 1 ? `${label} (${n})` : label;
         const result = await auditElement(ctx, h, unique, { hoverOnly: reach.state === 'hover-only' });
-        if (result.skipped) { skip(result.skipped, label); continue; }
+        if (result.skipped) {
+          skip(result.skipped, label);
+          continue;
+        }
         const { el } = result;
         const later = await confirm(el, elementAspects(el), async () => {
           const again = await auditElement(ctx, h, unique, { hoverOnly: reach.state === 'hover-only' });
@@ -206,7 +281,10 @@ export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Pro
       if (!navigated && age < RECOUNT_AFTER_MS) await page.waitForTimeout(RECOUNT_AFTER_MS - age);
       const now = navigated ? handles.length : (await findHandles()).length;
       coverage.late = Math.max(0, now - handles.length);
-      if (coverage.late) notes.push(`${coverage.late} controls appeared after the audit counted ${handles.length}: the page renders late, so the audit is incomplete. Re-run with --wait-for <selector of a late control>`);
+      if (coverage.late)
+        notes.push(
+          `${coverage.late} controls appeared after the audit counted ${handles.length}: the page renders late, so the audit is incomplete. Re-run with --wait-for <selector of a late control>`,
+        );
     }
 
     const css = await page.evaluate(ungatedHoverMotion);
@@ -229,37 +307,83 @@ export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Pro
         coverage.toggles.probed++;
         toggles.push(r);
         if (r.jumps.length) {
-          const top = [...new Map<string, Dict>(r.jumps.map((j: Dict) => [j.label, j])).values()].slice(0, 3).map((j: Dict) => `${j.label} ${j.prop} ${j.from} -> ${j.to} in one frame (${j.direction}, ${j.delta})`).join('; ');
+          const top = [...new Map<string, Dict>(r.jumps.map((j: Dict) => [j.label, j])).values()]
+            .slice(0, 3)
+            .map((j: Dict) => `${j.label} ${j.prop} ${j.from} -> ${j.to} in one frame (${j.direction}, ${j.delta})`)
+            .join('; ');
           add('not-interruptible', r.label, `reversed part-way through its ${r.dur} ms motion the animation restarts instead of continuing: ${top}`, 'toggle');
         }
         const undecided = toggleRow(r);
         if (undecided) raw.push(undecided);
-        if (!sameLocation(page.url(), landed)) { notes.push(`toggling ${r.label} navigated to ${page.url()}: toggle probing stopped`); break; }
+        if (!sameLocation(page.url(), landed)) {
+          notes.push(`toggling ${r.label} navigated to ${page.url()}: toggle probing stopped`);
+          break;
+        }
       }
       if (eligible.length > MAX_TOGGLES) coverage.toggles.skipped[`beyond ${MAX_TOGGLES} toggles`] = eligible.length - MAX_TOGGLES;
-    } else coverage.toggles.skipped['observe-only (use --interact)'] = (coverage.toggles.candidates = (await page.$$(TOGGLE)).length);
+    } else coverage.toggles.skipped['observe-only (use --interact)'] = coverage.toggles.candidates = (await page.$$(TOGGLE)).length;
 
     // --click <selector>
     let click = null;
     if (o.click) {
       const measure = clickMeasurer(ctx, o.click, o.interrupt!);
       let r = await measure();
-      if (r.missing) { add('click-target', o.click, `${o.click} ${r.missing}`, 'target'); await measure.restore(); }
-      else {
+      if (r.missing) {
+        add('click-target', o.click, `${o.click} ${r.missing}`, 'target');
+        await measure.restore();
+      } else {
         const label = `click ${o.click}`;
         const holder: Dict = { long: r.long, jumps: r.jumps, interrupt: r.interrupt };
         const reruns: Dict[] = [];
-        const later = await confirm(holder, { long: (x: Dict) => x.long.length > 0, jump: (x: Dict) => x.jumps.length > 0, interrupt: (x: Dict) => x.interrupt.length > 0 }, clickRerun(measure, reruns));
+        const later = await confirm(
+          holder,
+          { long: (x: Dict) => x.long.length > 0, jump: (x: Dict) => x.jumps.length > 0, interrupt: (x: Dict) => x.interrupt.length > 0 },
+          clickRerun(measure, reruns),
+        );
         const undecidedRows = clickRows(label, r, holder.unconfirmed ?? [], reruns);
         for (const name of holder.unconfirmed ?? []) r = { ...r, [name === 'jump' ? 'jumps' : name]: [] };
         // Back to the state the target started in when the presses ended odd (a retry is one press).
         const restored = await measure.restore();
-        click = { selector: o.click, moved: r.moved.length, mounted: r.mounted, cadence: r.cadence, long: r.long, interrupt: r.interrupt, presses: measure.presses(), remeasures: later.length, restored };
+        click = {
+          selector: o.click,
+          moved: r.moved.length,
+          mounted: r.mounted,
+          cadence: r.cadence,
+          long: r.long,
+          interrupt: r.interrupt,
+          presses: measure.presses(),
+          remeasures: later.length,
+          restored,
+        };
         raw.push(...undecidedRows);
-        if (r.jumps.length) add('jump', label, `${r.jumps.slice(0, 4).map((j: Dict) => `${j.label} ${j.prop} jumps ${j.size} at ${j.atMs} ms`).join('; ')}${r.jumps.length > 4 ? ` (+${r.jumps.length - 4} more)` : ''}`, 'click');
-        for (const l of r.layout) add('layout-animated', label, `${l.label} animates its ${l.prop === 'layoutWidth' ? 'width' : 'height'} over ${l.durationMs} ms`, `${l.label} ${l.prop}`);
+        if (r.jumps.length)
+          add(
+            'jump',
+            label,
+            `${r.jumps
+              .slice(0, 4)
+              .map((j: Dict) => `${j.label} ${j.prop} jumps ${j.size} at ${j.atMs} ms`)
+              .join('; ')}${r.jumps.length > 4 ? ` (+${r.jumps.length - 4} more)` : ''}`,
+            'click',
+          );
+        for (const l of r.layout)
+          add(
+            'layout-animated',
+            label,
+            `${l.label} animates its ${l.prop === 'layoutWidth' ? 'width' : 'height'} over ${l.durationMs} ms`,
+            `${l.label} ${l.prop}`,
+          );
         if (r.long.length) add('long-frame', label, `during the transition: ${describeLongFrames(r.long)}`, 'click');
-        if (r.interrupt.length) add('interrupt-jump', label, `second click: ${r.interrupt.slice(0, 4).map((j: Dict) => `${j.label} ${j.prop}`).join(', ')} jump`, 'click');
+        if (r.interrupt.length)
+          add(
+            'interrupt-jump',
+            label,
+            `second click: ${r.interrupt
+              .slice(0, 4)
+              .map((j: Dict) => `${j.label} ${j.prop}`)
+              .join(', ')} jump`,
+            'click',
+          );
       }
     }
 
@@ -277,24 +401,47 @@ export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Pro
       const environmental = (l: Dict) => unattributed(l) && l.duration < NOISY_UNATTRIBUTED_MS;
       for (const el of elements) el.long = el.long.filter((l: Dict) => !environmental(l));
       scroll = { ...scroll, long: scroll.long.filter((l: Dict) => !environmental(l)) };
-      notes.push(`frames over ${LONG_FRAME_MS} ms with no script behind them showed up in ${noisy} unrelated controls: the machine drops frames, so those are not reported as long frames`);
+      notes.push(
+        `frames over ${LONG_FRAME_MS} ms with no script behind them showed up in ${noisy} unrelated controls: the machine drops frames, so those are not reported as long frames`,
+      );
     }
     for (const el of elements) raw.push(...judgeElement(el, config));
     raw.push(...inconsistencies(elements, config));
     for (const el of elements) {
-      for (const moment of [...new Set<string>(el.long.map((l: Dict) => l.moment))]) add('long-frame', el.label, `during ${moment}: ${describeLongFrames(el.long.filter((l: Dict) => l.moment === moment))}`, moment);
+      for (const moment of [...new Set<string>(el.long.map((l: Dict) => l.moment))])
+        add('long-frame', el.label, `during ${moment}: ${describeLongFrames(el.long.filter((l: Dict) => l.moment === moment))}`, moment);
     }
-    if (scroll.long.length) add('long-frame', 'page scroll', `while scrolling${o.cpu! > 1 ? ` (CPU ${o.cpu}x)` : ''}: ${describeLongFrames(scroll.long)}`, 'scroll');
+    if (scroll.long.length)
+      add('long-frame', 'page scroll', `while scrolling${o.cpu! > 1 ? ` (CPU ${o.cpu}x)` : ''}: ${describeLongFrames(scroll.long)}`, 'scroll');
     if (scroll.keyframeLayout.length) add('layout-animated', 'keyframes', `CSS/WAAPI animations animate ${scroll.keyframeLayout.join(', ')}`, 'keyframes');
-    if (o.entrances) for (const s of scroll.sections.filter((x: Dict) => !x.animated)) add('no-entrance', `section "${s.section}"`, 'appears without an entrance the first time it is scrolled to', 'entrance');
+    if (o.entrances)
+      for (const s of scroll.sections.filter((x: Dict) => !x.animated))
+        add('no-entrance', `section "${s.section}"`, 'appears without an entrance the first time it is scrolled to', 'entrance');
     for (const sel of css.found) add('ungated-hover', sel, 'moves on :hover outside @media (hover: hover): sticks after a tap on touch screens', 'ungated');
-    if (reduced.infinite.length) add('reduced-motion-loop', reduced.infinite.slice(0, 4).join(', '), 'infinite moving animation keeps running with prefers-reduced-motion', 'loop');
+    if (reduced.infinite.length)
+      add('reduced-motion-loop', reduced.infinite.slice(0, 4).join(', '), 'infinite moving animation keeps running with prefers-reduced-motion', 'loop');
     const stranded = reduced.hidden.filter((h: string) => !hiddenNormally.has(h)).slice(0, 6);
-    if (stranded.length) add('reduced-motion-hidden', stranded.join(', '), 'content stays at opacity 0 with prefers-reduced-motion: the entrance it waits for never runs', 'hidden');
-    const anyMotion = elements.some((e) => Object.values<Dict>(e.moments).some((d) => d?.motion.some((m: Dict) => m.moves.some((x: Dict) => x.prop !== 'opacity'))));
+    if (stranded.length)
+      add(
+        'reduced-motion-hidden',
+        stranded.join(', '),
+        'content stays at opacity 0 with prefers-reduced-motion: the entrance it waits for never runs',
+        'hidden',
+      );
+    const anyMotion = elements.some((e) =>
+      Object.values<Dict>(e.moments).some((d) => d?.motion.some((m: Dict) => m.moves.some((x: Dict) => x.prop !== 'opacity'))),
+    );
     const unreadable = Math.max(css.unreadable, reducedRule.unreadable);
     if (anyMotion && !reducedRule.found) {
-      raw.push({ kind: 'reduced-motion-missing', element: 'stylesheets', key: 'rules', level: unreadable ? 'info' : undefined, detail: unreadable ? `unknown: ${unreadable} stylesheet(s) could not be read (cross-origin or file://), so a reduced-motion rule may exist there` : 'elements move but no stylesheet has a prefers-reduced-motion rule (JS-driven handling is not seen here)' });
+      raw.push({
+        kind: 'reduced-motion-missing',
+        element: 'stylesheets',
+        key: 'rules',
+        level: unreadable ? 'info' : undefined,
+        detail: unreadable
+          ? `unknown: ${unreadable} stylesheet(s) could not be read (cross-origin or file://), so a reduced-motion rule may exist there`
+          : 'elements move but no stylesheet has a prefers-reduced-motion rule (JS-driven handling is not seen here)',
+      });
     }
 
     const done = finalize(raw, config, { devServer: devServer.length > 0 });
@@ -312,7 +459,21 @@ export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Pro
       cssUnreadable: unreadable,
       coverage,
       notes,
-      elements: elements.map(({ label, kind, transition, moments, interrupt, reduced: red, pressMode, hoverOnly }) => ({ label, kind, pressMode, hoverOnly, transition, moments: Object.fromEntries(Object.entries<Dict>(moments).map(([k, d]) => [k, { changed: d.changed, pixels: d.pixels, transition: d.transition, cadence: d.cadence, motion: d.motion }])), interrupt, reduced: red })),
+      elements: elements.map(({ label, kind, transition, moments, interrupt, reduced: red, pressMode, hoverOnly }) => ({
+        label,
+        kind,
+        pressMode,
+        hoverOnly,
+        transition,
+        moments: Object.fromEntries(
+          Object.entries<Dict>(moments).map(([k, d]) => [
+            k,
+            { changed: d.changed, pixels: d.pixels, transition: d.transition, cadence: d.cadence, motion: d.motion },
+          ]),
+        ),
+        interrupt,
+        reduced: red,
+      })),
       sections: scroll.sections,
       toggles,
       click,
@@ -344,7 +505,7 @@ export const audit = async (pageOrUrl: string | Page, o: AuditOptions = {}): Pro
  * @param report
  * @param options `strict`: warnings fail too; `minCoverage`: 0 to 1, audited / candidates
  */
-export const exitCode = (report: Report, { strict = false, minCoverage }: { strict?: boolean, minCoverage?: number } = {}): 0 | 1 | 2 => {
+export const exitCode = (report: Report, { strict = false, minCoverage }: { strict?: boolean; minCoverage?: number } = {}): 0 | 1 | 2 => {
   const { candidates, audited } = report.coverage;
   if (audited === 0 || report.coverage.late! > 0) return 2;
   if (minCoverage !== undefined && audited / candidates < minCoverage) return 2;

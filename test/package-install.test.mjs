@@ -47,7 +47,9 @@ test('the installed bin runs from an empty project: --help through npm exec, the
 
 test("import { audit } from 'motion-audit' audits a page from browser.newPage() in a Playwright script", async () => {
   const script = join(project, 'audit.mjs');
-  writeFileSync(script, `
+  writeFileSync(
+    script,
+    `
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { audit, exitCode } from 'motion-audit';
@@ -68,7 +70,8 @@ try {
 } finally {
   await browser.close();
 }
-`);
+`,
+  );
   const r = await runNode([script, `${srv.url}/bad.html`, `${srv.url}/good.html`], { cwd: project, timeoutMs: 300000 });
   assert.equal(r.code, 0, `${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /API ok/);

@@ -26,17 +26,39 @@ test('any transform left after release is residue', () => {
 });
 
 const report = (findings, elements = []) => ({ schemaVersion: 1, findings, elements, baselined: [] });
-const hoverEl = (label, ms, shape) => ({ label, transition: { properties: ['all'], durations: [ms], easings: ['ease'] }, moments: { hover: { changed: ['opacity'], pixels: true, motion: [{ label, moves: [{ prop: 'opacity', durationMs: ms, shape, overshootPct: 0 }] }] } } });
+const hoverEl = (label, ms, shape) => ({
+  label,
+  transition: { properties: ['all'], durations: [ms], easings: ['ease'] },
+  moments: { hover: { changed: ['opacity'], pixels: true, motion: [{ label, moves: [{ prop: 'opacity', durationMs: ms, shape, overshootPct: 0 }] }] } },
+});
 
 test('compare lists controls whose measured duration or curve differs and the findings that are new or gone', () => {
-  const ref = report([{ id: 'a', kind: 'duration', element: 'x' }, { id: 'b', kind: 'jump', element: 'y' }], [hoverEl('button "Save"', 200, 'ease-out'), hoverEl('a "Docs"', 150, 'ease-out')]);
-  const mine = report([{ id: 'b', kind: 'jump', element: 'y' }, { id: 'c', kind: 'snaps', element: 'z' }], [hoverEl('button "Save"', 400, 'linear'), hoverEl('a "Docs"', 150, 'ease-out')]);
+  const ref = report(
+    [
+      { id: 'a', kind: 'duration', element: 'x' },
+      { id: 'b', kind: 'jump', element: 'y' },
+    ],
+    [hoverEl('button "Save"', 200, 'ease-out'), hoverEl('a "Docs"', 150, 'ease-out')],
+  );
+  const mine = report(
+    [
+      { id: 'b', kind: 'jump', element: 'y' },
+      { id: 'c', kind: 'snaps', element: 'z' },
+    ],
+    [hoverEl('button "Save"', 400, 'linear'), hoverEl('a "Docs"', 150, 'ease-out')],
+  );
   const c = compareReports(ref, mine);
   assert.equal(c.total, 2);
   assert.equal(c.differ, 1);
   assert.match(c.lines[0], /duration \+200 ms, curve ease-out -> linear/);
-  assert.deepEqual(c.added.map((f) => f.id), ['c']);
-  assert.deepEqual(c.gone.map((f) => f.id), ['a']);
+  assert.deepEqual(
+    c.added.map((f) => f.id),
+    ['c'],
+  );
+  assert.deepEqual(
+    c.gone.map((f) => f.id),
+    ['a'],
+  );
 });
 
 test('readReport rejects other schema versions and baselineIds includes earlier baselined findings', () => {

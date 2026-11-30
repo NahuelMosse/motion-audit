@@ -4,13 +4,28 @@ import { inconsistencies, judgeElement } from '../skills/motion-audit/scripts/li
 import { KINDS } from '../skills/motion-audit/scripts/lib/kinds.mjs';
 import { finalize, validateConfig } from '../skills/motion-audit/scripts/lib/config.mjs';
 
-const transition = (props, ms, easing = 'cubic-bezier(0.23, 1, 0.32, 1)') => ({ properties: props, durations: props.map(() => ms), easings: props.map(() => easing) });
+const transition = (props, ms, easing = 'cubic-bezier(0.23, 1, 0.32, 1)') => ({
+  properties: props,
+  durations: props.map(() => ms),
+  easings: props.map(() => easing),
+});
 const moment = (over = {}) => ({ changed: [], pixels: false, motion: [], ...over });
-const element = (over = {}) => ({ label: 'button "Save"', kind: 'button', selected: false, transition: transition(['background-color'], 150), moments: {}, long: [], ...over });
+const element = (over = {}) => ({
+  label: 'button "Save"',
+  kind: 'button',
+  selected: false,
+  transition: transition(['background-color'], 150),
+  moments: {},
+  long: [],
+  ...over,
+});
 const levels = (raw) => finalize(raw, validateConfig({})).findings.map((f) => `${f.level} ${f.kind}`);
 
 test('a shadcn-style button (transition: all, no :active) has no errors in the default profile', () => {
-  const el = element({ transition: transition(['all'], 150, 'cubic-bezier(0.4, 0, 0.2, 1)'), moments: { hover: moment({ changed: ['background-color'] }), press: moment(), focus: moment({ changed: ['box-shadow'] }) } });
+  const el = element({
+    transition: transition(['all'], 150, 'cubic-bezier(0.4, 0, 0.2, 1)'),
+    moments: { hover: moment({ changed: ['background-color'] }), press: moment(), focus: moment({ changed: ['box-shadow'] }) },
+  });
   const out = levels(judgeElement(el));
   assert.ok(!out.some((l) => l.startsWith('error')), out.join(', '));
   assert.deepEqual(out.sort(), ['warning no-press-feedback', 'warning transition-all']);
@@ -51,7 +66,11 @@ test('duration tokens exempt declared durations from the band and from inconsist
 });
 
 test('every kind the judge can emit is in the registry', () => {
-  const el = element({ moments: { hover: moment(), press: moment(), focus: moment() }, interrupt: [{ label: 'x', prop: 'ty' }], reduced: { moves: 'translate 10 px', residue: 'translate 4 px' } });
+  const el = element({
+    moments: { hover: moment(), press: moment(), focus: moment() },
+    interrupt: [{ label: 'x', prop: 'ty' }],
+    reduced: { moves: 'translate 10 px', residue: 'translate 4 px' },
+  });
   for (const f of judgeElement(el)) assert.ok(KINDS[f.kind], f.kind);
 });
 
@@ -88,26 +107,62 @@ test('a declared ease-in whose measured curve is sampled at 60 Hz is an ease-in;
   const judged = (times) => {
     const tx = times.map((t) => (t <= 0 ? 0 : 300 * Math.min(1, t / 600) ** 3));
     const motion = analyzeRecording({ elems: [txElement(times, tx, { root: true, label: 'button "Save"' })], anims: [], marks: [] });
-    const el = element({ transition: transition(['transform'], 600, 'ease-in'), moments: { press: moment({ changed: ['transform'], motion, transition: transition(['transform'], 600, 'ease-in') }) } });
+    const el = element({
+      transition: transition(['transform'], 600, 'ease-in'),
+      moments: { press: moment({ changed: ['transform'], motion, transition: transition(['transform'], 600, 'ease-in') }) },
+    });
     return judgeElement(el).filter((f) => f.key === 'measured button "Save"');
   };
   const measured = { kind: 'ease-in', element: 'button "Save"', key: 'measured button "Save"' };
   const dense = judged([-2 * FRAME, -FRAME, ...Array.from({ length: 45 }, (_, i) => i * FRAME)]);
-  assert.deepEqual(dense.map((f) => f.kind), ['ease-in']);
-  for (const [minF, maxF] of [[3, 6], [6, 9], [9, 14]]) for (let seed = 1; seed <= 40; seed++) {
-    const rows = judged([-4 * FRAME, ...irregularTimes(prng(seed * 977), 0, 800, minF, maxF)]);
-    assert.equal(rows.length, 1, `${minF}-${maxF} frames, seed ${seed}: the sparse recording left no row for the measured ease-in`);
-    assert.equal(fingerprint(rows[0]).split(':')[1], fingerprint(measured).split(':')[1], `${minF}-${maxF} frames, seed ${seed}: ${rows[0].kind} must carry the fingerprint of the ease-in finding`);
-  }
+  assert.deepEqual(
+    dense.map((f) => f.kind),
+    ['ease-in'],
+  );
+  for (const [minF, maxF] of [
+    [3, 6],
+    [6, 9],
+    [9, 14],
+  ])
+    for (let seed = 1; seed <= 40; seed++) {
+      const rows = judged([-4 * FRAME, ...irregularTimes(prng(seed * 977), 0, 800, minF, maxF)]);
+      assert.equal(rows.length, 1, `${minF}-${maxF} frames, seed ${seed}: the sparse recording left no row for the measured ease-in`);
+      assert.equal(
+        fingerprint(rows[0]).split(':')[1],
+        fingerprint(measured).split(':')[1],
+        `${minF}-${maxF} frames, seed ${seed}: ${rows[0].kind} must carry the fingerprint of the ease-in finding`,
+      );
+    }
 });
 
 test('a declared ease-in whose sparse measured curve was fitted as something else is inconclusive; dense, the fit stands', () => {
-  const move = (samples) => ({ prop: 'translateX', shape: 'ease-out', easeInTie: false, durationMs: 600, samples, cadence: { median: 100, max: 180 }, jumps: [], settled: true });
-  const judged = (m) => judgeElement(element({
-    transition: transition(['transform'], 600, 'ease-in'),
-    moments: { press: moment({ changed: ['transform'], transition: transition(['transform'], 600, 'ease-in'), motion: [{ label: 'button "Save"', root: true, moves: [m] }] }) },
-  })).filter((f) => f.key === 'measured button "Save"');
-  assert.deepEqual(judged(move(5)).map((f) => f.kind), ['inconclusive']);
+  const move = (samples) => ({
+    prop: 'translateX',
+    shape: 'ease-out',
+    easeInTie: false,
+    durationMs: 600,
+    samples,
+    cadence: { median: 100, max: 180 },
+    jumps: [],
+    settled: true,
+  });
+  const judged = (m) =>
+    judgeElement(
+      element({
+        transition: transition(['transform'], 600, 'ease-in'),
+        moments: {
+          press: moment({
+            changed: ['transform'],
+            transition: transition(['transform'], 600, 'ease-in'),
+            motion: [{ label: 'button "Save"', root: true, moves: [m] }],
+          }),
+        },
+      }),
+    ).filter((f) => f.key === 'measured button "Save"');
+  assert.deepEqual(
+    judged(move(5)).map((f) => f.kind),
+    ['inconclusive'],
+  );
   assert.deepEqual(judged(move(5))[0].check, 'ease-in');
   assert.deepEqual(judged(move(36)), []);
 });
@@ -119,16 +174,33 @@ test('a declared ease-in: the measured ease-in is ruled out only by a recording 
   const { fingerprint } = await import('../skills/motion-audit/scripts/lib/config.mjs');
   const LABEL = 'button.save';
   const frames = (n, step = FRAME) => Array.from({ length: n }, (_, i) => (i - 2) * step);
-  const motionOf = (times, curve, extra = {}) => analyzeRecording({ elems: [txElement(times, times.map((t) => (t <= 0 ? 0 : curve(t))), { root: true, label: LABEL, ...extra })], anims: [], marks: [] });
-  const judged = (motion, changed = ['transform'], easing = 'ease-in', props = changed) => judgeElement(element({
-    transition: transition(props, 600, easing),
-    moments: { press: moment({ changed, rootLabel: LABEL, transition: transition(props, 600, easing), motion }) },
-  })).filter((f) => f.key === `measured ${LABEL}`);
+  const motionOf = (times, curve, extra = {}) =>
+    analyzeRecording({
+      elems: [
+        txElement(
+          times,
+          times.map((t) => (t <= 0 ? 0 : curve(t))),
+          { root: true, label: LABEL, ...extra },
+        ),
+      ],
+      anims: [],
+      marks: [],
+    });
+  const judged = (motion, changed = ['transform'], easing = 'ease-in', props = changed) =>
+    judgeElement(
+      element({
+        transition: transition(props, 600, easing),
+        moments: { press: moment({ changed, rootLabel: LABEL, transition: transition(props, 600, easing), motion }) },
+      }),
+    ).filter((f) => f.key === `measured ${LABEL}`);
   const hash = (f) => fingerprint(f).split(':')[1];
   const finding = hash({ kind: 'ease-in', element: 'button "Save"', key: `measured ${LABEL}` });
   const easeIn = (t) => 300 * Math.min(1, t / 600) ** 3;
   // 60 Hz: the ease-in is measured
-  assert.deepEqual(judged(motionOf(frames(45), easeIn)).map((f) => f.kind), ['ease-in']);
+  assert.deepEqual(
+    judged(motionOf(frames(45), easeIn)).map((f) => f.kind),
+    ['ease-in'],
+  );
   // too few samples to produce a move at all (the recording kept three frames), or a re-record that has no such motion
   for (const motion of [motionOf(frames(3, 100), easeIn), [], motionOf(frames(45), () => 0)]) {
     const rows = judged(motion);
@@ -162,10 +234,12 @@ test('declared ease-ins of 30 to 600 ms at 60 Hz, at every frame phase, leave no
         const times = Array.from({ length: 60 }, (_, i) => (i - 3) * FRAME - (phase * FRAME) / 16);
         const tx = times.map((t) => (t <= 0 ? 0 : 200 * curve(Math.min(1, t / duration))));
         const motion = analyzeRecording({ elems: [txElement(times, tx, { root: true, label: LABEL })], anims: [], marks: [] });
-        const out = judgeElement(element({
-          transition: transition(['transform'], duration, 'ease-in'),
-          moments: { press: moment({ changed: ['transform'], rootLabel: LABEL, transition: transition(['transform'], duration, 'ease-in'), motion }) },
-        }));
+        const out = judgeElement(
+          element({
+            transition: transition(['transform'], duration, 'ease-in'),
+            moments: { press: moment({ changed: ['transform'], rootLabel: LABEL, transition: transition(['transform'], duration, 'ease-in'), motion }) },
+          }),
+        );
         const rows = out.filter((f) => f.kind === 'inconclusive');
         assert.deepEqual(rows, [], `${duration} ms ${name}, phase ${phase}: ${rows[0]?.detail}`);
         ease += out.filter((f) => f.kind === 'ease-in' && f.key === `declared transform`).length;
