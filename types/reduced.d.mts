@@ -1,13 +1,14 @@
-/**
- * { tx, ty, sx, sy, rot } from the computed `transform`, `translate`, `scale` and `rotate` values.
- * @param {{ transform?: string, translate?: string, scale?: string, rotate?: string }} snap
- */
-export declare const transformState: (snap: {
+export interface TransformSnapshot {
     transform?: string;
     translate?: string;
     scale?: string;
     rotate?: string;
-}) => {
+}
+/**
+ * { tx, ty, sx, sy, rot } from the computed `transform`, `translate`, `scale` and `rotate` values.
+ * @param snap
+ */
+export declare const transformState: (snap: TransformSnapshot) => {
     tx: number;
     ty: number;
     sx: number;
@@ -16,35 +17,15 @@ export declare const transformState: (snap: {
 };
 /**
  * What a press still does under reduced motion beyond a small scale change.
- * @param {{ transform?: string, translate?: string, scale?: string, rotate?: string }} rest computed styles at rest
- * @param {{ transform?: string, translate?: string, scale?: string, rotate?: string }} pressed computed styles while pressed
- * @returns {string} empty when nothing moves more than that
+ * @param rest computed styles at rest
+ * @param pressed computed styles while pressed
+ * @returns empty when nothing moves more than that
  */
-export declare const reducedMoves: (rest: {
-    transform?: string;
-    translate?: string;
-    scale?: string;
-    rotate?: string;
-}, pressed: {
-    transform?: string;
-    translate?: string;
-    scale?: string;
-    rotate?: string;
-}) => string;
+export declare const reducedMoves: (rest: TransformSnapshot, pressed: TransformSnapshot) => string;
 /**
  * Any transform left after release.
- * @param {{ transform?: string, translate?: string, scale?: string, rotate?: string }} rest computed styles at rest
- * @param {{ transform?: string, translate?: string, scale?: string, rotate?: string }} released computed styles after the release
- * @returns {string} empty when nothing is left
+ * @param rest computed styles at rest
+ * @param released computed styles after the release
+ * @returns empty when nothing is left
  */
-export declare const reducedResidue: (rest: {
-    transform?: string;
-    translate?: string;
-    scale?: string;
-    rotate?: string;
-}, released: {
-    transform?: string;
-    translate?: string;
-    scale?: string;
-    rotate?: string;
-}) => string;
+export declare const reducedResidue: (rest: TransformSnapshot, released: TransformSnapshot) => string;
