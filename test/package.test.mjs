@@ -61,6 +61,7 @@ test('the tracked files at the repository root are all on the list of expected o
   const root = tracked.filter((f) => !f.includes('/')).sort();
   const allowed = [
     '.gitattributes',
+    'biome.json',
     '.gitignore',
     'CHANGELOG.md',
     'LICENSE',
