@@ -2,7 +2,9 @@
 // zero: a small press scale is fine, a translate, a rotation or a large scale is not.
 import { REDUCED_SCALE_DELTA, REDUCED_TRANSLATE_PX } from './constants.mjs';
 import { round } from './series.mjs';
-const numbers = (s) => String(s ?? '').match(/-?\d*\.?\d+(?:e-?\d+)?/gi)?.map(Number) ?? [];
+const numbers = (s) => String(s ?? '')
+    .match(/-?\d*\.?\d+(?:e-?\d+)?/gi)
+    ?.map(Number) ?? [];
 /**
  * { tx, ty, sx, sy, rot } from the computed `transform`, `translate`, `scale` and `rotate` values.
  * @param snap

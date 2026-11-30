@@ -3,7 +3,22 @@ import assert from 'node:assert/strict';
 import { UsageError, parseArgs } from '../skills/motion-audit/scripts/lib/args.mjs';
 
 test('repeatable flags collect, booleans toggle, --flag=value works', () => {
-  const { opts, positional } = parseArgs(['http://x', '--only', 'nav a', '--only=main button', '--max', '12', '--cpu=4', '--interact', '--min-coverage', '0.5', '--storage-state', 's.json', '--wait-for', '#app']);
+  const { opts, positional } = parseArgs([
+    'http://x',
+    '--only',
+    'nav a',
+    '--only=main button',
+    '--max',
+    '12',
+    '--cpu=4',
+    '--interact',
+    '--min-coverage',
+    '0.5',
+    '--storage-state',
+    's.json',
+    '--wait-for',
+    '#app',
+  ]);
   assert.deepEqual(positional, ['http://x']);
   assert.deepEqual(opts.only, ['nav a', 'main button']);
   assert.equal(opts.max, 12);

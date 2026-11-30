@@ -33,7 +33,9 @@ test('settings that loosen the audit (bands, tokens, a lowered severity) need a 
   assert.throws(() => validateConfig({ severity: { 'no-feedback': { level: 'off' } } }), /lowering/);
   assert.doesNotThrow(() => validateConfig({ severity: { duration: 'error' } }));
   assert.doesNotThrow(() => validateConfig({ severity: { duration: { level: 'off', reason: 'brand tokens' } } }));
-  assert.doesNotThrow(() => validateConfig({ bands: { reason: 'Carbon micro-interactions', hover: [60, 300] }, tokens: { reason: 'design tokens', durations: [70] } }));
+  assert.doesNotThrow(() =>
+    validateConfig({ bands: { reason: 'Carbon micro-interactions', hover: [60, 300] }, tokens: { reason: 'design tokens', durations: [70] } }),
+  );
 });
 
 test('unknown keys, kinds, levels and malformed bands are rejected', () => {
@@ -86,5 +88,8 @@ test('loadConfig reads the default file, fails on a missing explicit file, and n
   assert.deepEqual(loadConfig(undefined, scratch).tokens.durations, [70, 120]);
   assert.throws(() => loadConfig('missing.json', scratch), /not found/);
   writeFileSync(join(scratch, 'bad.json'), 'super-secret-token {oops');
-  assert.throws(() => loadConfig('bad.json', scratch), (e) => e instanceof ConfigError && /not valid JSON/.test(e.message) && !/secret/.test(e.message));
+  assert.throws(
+    () => loadConfig('bad.json', scratch),
+    (e) => e instanceof ConfigError && /not valid JSON/.test(e.message) && !/secret/.test(e.message),
+  );
 });

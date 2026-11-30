@@ -7,7 +7,14 @@
 // the scripts that caused them.
 import type { Dict } from './types.mjs';
 
-interface TracerConfig { cols: string[]; skip: string[]; subtreeCap: number; pageCap: number; mountCap: number; minSize: number }
+interface TracerConfig {
+  cols: string[];
+  skip: string[];
+  subtreeCap: number;
+  pageCap: number;
+  mountCap: number;
+  minSize: number;
+}
 
 interface Rec {
   active: boolean;
@@ -29,8 +36,19 @@ export const tracer = (cfg: TracerConfig) => {
   const PRIORITY = 'dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [role=tooltip], [popover], [aria-modal=true]';
   const ids = new WeakMap<Element, number>();
   let next = 1;
-  const idOf = (n: Element) => { let i = ids.get(n); if (!i) { i = next++; ids.set(n, i); } return i; };
-  const labelOf = (n: Element) => `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ''}${[...n.classList].slice(0, 2).map((c) => `.${c}`).join('')}`;
+  const idOf = (n: Element) => {
+    let i = ids.get(n);
+    if (!i) {
+      i = next++;
+      ids.set(n, i);
+    }
+    return i;
+  };
+  const labelOf = (n: Element) =>
+    `${n.tagName.toLowerCase()}${n.id ? `#${n.id}` : ''}${[...n.classList]
+      .slice(0, 2)
+      .map((c) => `.${c}`)
+      .join('')}`;
   const matrixOf = (value: string) => {
     const m = /^matrix(3d)?\(([^)]*)\)$/.exec(value);
     if (!m) return null;
@@ -40,13 +58,44 @@ export const tracer = (cfg: TracerConfig) => {
   const pose = (n: Element) => {
     const r = n.getBoundingClientRect();
     const cs = getComputedStyle(n);
-    let tx = 0; let ty = 0; let sx = 1; let sy = 1; let rot = 0;
+    let tx = 0;
+    let ty = 0;
+    let sx = 1;
+    let sy = 1;
+    let rot = 0;
     const m = cs.transform !== 'none' ? matrixOf(cs.transform) : null;
-    if (m) { tx = m.tx; ty = m.ty; sx = Math.hypot(m.a, m.b); sy = Math.hypot(m.c, m.d); rot = (Math.atan2(m.b, m.a) * 180) / Math.PI; }
-    if (cs.translate && cs.translate !== 'none') { const p = cs.translate.split(' ').map(parseFloat); tx += p[0] || 0; ty += p[1] || 0; }
-    if (cs.scale && cs.scale !== 'none') { const p = cs.scale.split(' ').map(parseFloat); sx *= p[0]; sy *= p[1] ?? p[0]; }
+    if (m) {
+      tx = m.tx;
+      ty = m.ty;
+      sx = Math.hypot(m.a, m.b);
+      sy = Math.hypot(m.c, m.d);
+      rot = (Math.atan2(m.b, m.a) * 180) / Math.PI;
+    }
+    if (cs.translate && cs.translate !== 'none') {
+      const p = cs.translate.split(' ').map(parseFloat);
+      tx += p[0] || 0;
+      ty += p[1] || 0;
+    }
+    if (cs.scale && cs.scale !== 'none') {
+      const p = cs.scale.split(' ').map(parseFloat);
+      sx *= p[0];
+      sy *= p[1] ?? p[0];
+    }
     if (cs.rotate && cs.rotate !== 'none') rot += parseFloat(cs.rotate) || 0;
-    return [r.left + scrollX, r.top + scrollY, r.width, r.height, parseFloat(cs.opacity), tx, ty, sx, sy, rot, (n as HTMLElement).offsetWidth ?? r.width, (n as HTMLElement).offsetHeight ?? r.height];
+    return [
+      r.left + scrollX,
+      r.top + scrollY,
+      r.width,
+      r.height,
+      parseFloat(cs.opacity),
+      tx,
+      ty,
+      sx,
+      sy,
+      rot,
+      (n as HTMLElement).offsetWidth ?? r.width,
+      (n as HTMLElement).offsetHeight ?? r.height,
+    ];
   };
 
   const loaf: any[] = [];
@@ -54,7 +103,18 @@ export const tracer = (cfg: TracerConfig) => {
   let loafObserver: PerformanceObserver | null = null;
   if (loafSupported) {
     loafObserver = new PerformanceObserver((list) => {
-      for (const e of list.getEntries()) loaf.push([e.startTime, e.duration, (e.scripts ?? []).map((s) => ({ url: s.sourceURL, fn: s.sourceFunctionName, invoker: s.invoker, duration: Math.round(s.duration), forced: Math.round(s.forcedStyleAndLayoutDuration ?? 0) }))]);
+      for (const e of list.getEntries())
+        loaf.push([
+          e.startTime,
+          e.duration,
+          (e.scripts ?? []).map((s) => ({
+            url: s.sourceURL,
+            fn: s.sourceFunctionName,
+            invoker: s.invoker,
+            duration: Math.round(s.duration),
+            forced: Math.round(s.forcedStyleAndLayoutDuration ?? 0),
+          })),
+        ]);
     });
     loafObserver.observe({ type: 'long-animation-frame', buffered: true });
   }
@@ -69,7 +129,11 @@ export const tracer = (cfg: TracerConfig) => {
     const props = new Set<string>();
     let explicitFrom = false;
     for (const k of a.effect?.getKeyframes?.() ?? []) {
-      for (const key of Object.keys(k)) if (!NOT_PROPS.has(key)) { props.add(key); if (k.offset === 0) explicitFrom = true; }
+      for (const key of Object.keys(k))
+        if (!NOT_PROPS.has(key)) {
+          props.add(key);
+          if (k.offset === 0) explicitFrom = true;
+        }
     }
     return { props: [...props], explicitFrom };
   };
@@ -121,20 +185,34 @@ export const tracer = (cfg: TracerConfig) => {
         const id = idOf(n);
         let e = rec.elems.get(id) as Dict;
         if (!e) {
-          e = { id, parent: n.parentElement ? idOf(n.parentElement) : 0, label: labelOf(n), tag: n.tagName, role: n.getAttribute('role'), root: n === rec.root, t: [], r: [] };
+          e = {
+            id,
+            parent: n.parentElement ? idOf(n.parentElement) : 0,
+            label: labelOf(n),
+            tag: n.tagName,
+            role: n.getAttribute('role'),
+            root: n === rec.root,
+            t: [],
+            r: [],
+          };
           for (const c of COLS) e[c] = [];
           rec.elems.set(id, e);
         }
         const p = pose(n);
         e.t.push(ts);
         e.r.push(performance.now());
-        COLS.forEach((c, i) => e[c].push(p[i]));
+        COLS.forEach((c, i) => {
+          e[c].push(p[i]);
+        });
       }
     }
-    if (active().length) after.port2.postMessage(0); else running = false;
+    if (active().length) after.port2.postMessage(0);
+    else running = false;
   };
 
-  const onClick = (e: MouseEvent) => { for (const r of active()) r.marks.push(e.timeStamp); };
+  const onClick = (e: MouseEvent) => {
+    for (const r of active()) r.marks.push(e.timeStamp);
+  };
   document.addEventListener('click', onClick, true);
 
   // Nodes added while a recording runs join it: a dialog mounted on open is the motion under test.
@@ -157,7 +235,7 @@ export const tracer = (cfg: TracerConfig) => {
   const initialNodes = (root: Element | null, all?: boolean, hint?: Element | null) => {
     if (root) return [root, ...root.querySelectorAll('*')].filter((n) => !SKIP.has(n.tagName)).slice(0, subtreeCap);
     const rank = (n: Element) => {
-      if ((hint && hint.contains(n)) || n.closest(PRIORITY)) return 0;
+      if (hint?.contains(n) || n.closest(PRIORITY)) return 0;
       const r = n.getBoundingClientRect();
       return r.bottom > -innerHeight && r.top < 2 * innerHeight ? 1 : 2;
     };
@@ -167,7 +245,11 @@ export const tracer = (cfg: TracerConfig) => {
       const r = n.getBoundingClientRect();
       return r.width >= minSize && r.height >= minSize;
     });
-    return nodes.map((n) => [rank(n), n] as [number, Element]).sort((x, y) => x[0] - y[0]).slice(0, pageCap).map((x) => x[1]);
+    return nodes
+      .map((n) => [rank(n), n] as [number, Element])
+      .sort((x, y) => x[0] - y[0])
+      .slice(0, pageCap)
+      .map((x) => x[1]);
   };
 
   window.__mt = {
@@ -181,9 +263,14 @@ export const tracer = (cfg: TracerConfig) => {
       for (const n of initialNodes(root, all, hint)) track(rec, n);
       scanAnimations(rec, performance.now());
       recs.set(name, rec);
-      if (!running) { running = true; requestAnimationFrame(frame); }
+      if (!running) {
+        running = true;
+        requestAnimationFrame(frame);
+      }
     },
-    mark(name: string) { recs.get(name)?.marks.push(performance.now()); },
+    mark(name: string) {
+      recs.get(name)?.marks.push(performance.now());
+    },
     // Stops every observer and listener and removes the tracer from this document.
     dispose() {
       for (const r of recs.values()) r.active = false;

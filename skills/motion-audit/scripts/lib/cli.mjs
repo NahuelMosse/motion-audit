@@ -48,7 +48,9 @@ const printText = (r, code, opts) => {
     else if (code === 2)
         console.log(`coverage ${r.coverage.audited}/${r.coverage.candidates} is below --min-coverage ${opts.minCoverage} (exit 2)`);
     else
-        console.log(failing.length ? `${failing.length} to fix, or suppress in the config with a reason (${r.findings.length - failing.length} others do not fail)` : `clean: ${r.findings.length} non-failing finding(s)`);
+        console.log(failing.length
+            ? `${failing.length} to fix, or suppress in the config with a reason (${r.findings.length - failing.length} others do not fail)`
+            : `clean: ${r.findings.length} non-failing finding(s)`);
 };
 const runCompare = (argv) => {
     if (argv.length !== 2)

@@ -4,7 +4,18 @@
 // show the value teleporting faster than any easing curve allows.
 import type { Dict } from './types.mjs';
 import { COLS, EPS, PROP_OF, median, round, unwrap } from './series.mjs';
-import { FINE_SAMPLING_MS, JUMP_MAX_DT_MS, JUMP_MIN_STEP, LONG_FRAME_STEP_SLACK_MS, JUMP_PEAK_SLOPE, RESTART_EVENT_SLACK_MS, RESTART_MIN_SHARE, RESTART_WINDOW, SMALL_MIN_SHARE, SMALL_STEP_EPS_FACTOR } from './constants.mjs';
+import {
+  FINE_SAMPLING_MS,
+  JUMP_MAX_DT_MS,
+  JUMP_MIN_STEP,
+  LONG_FRAME_STEP_SLACK_MS,
+  JUMP_PEAK_SLOPE,
+  RESTART_EVENT_SLACK_MS,
+  RESTART_MIN_SHARE,
+  RESTART_WINDOW,
+  SMALL_MIN_SHARE,
+  SMALL_STEP_EPS_FACTOR,
+} from './constants.mjs';
 
 const ancestorsOf = (el: Dict, byId: Map<any, Dict>) => {
   const chain = new Set<any>([el.id]);
@@ -29,7 +40,11 @@ const isRestart = (e: Dict) => e.type === 'cancel' || ((e.type === 'animation' |
  * @param markT time of the interruption (ms)
  * @param options
  */
-export const interruptionJumps = (rec: Dict, markT: number, { durationMs, small = false, longFrames = [] }: { durationMs?: number; small?: boolean; longFrames?: number[][] } = {}) => {
+export const interruptionJumps = (
+  rec: Dict,
+  markT: number,
+  { durationMs, small = false, longFrames = [] }: { durationMs?: number; small?: boolean; longFrames?: number[][] } = {},
+) => {
   const found: { label: string; prop: string; delta: number; from: number; to: number; atMs: number; evidence: string }[] = [];
   const anims = rec.anims ?? [];
   const byId = new Map<any, Dict>(rec.elems.map((e: Dict) => [e.id, e] as [any, Dict]));
@@ -58,13 +73,26 @@ export const interruptionJumps = (rec: Dict, markT: number, { durationMs, small 
         const dt = t[k] - t[k - 1];
         // An Animation object that restarted is strong evidence, so a smaller step suffices than
         // for a position-only teleport judged in small mode.
-        const restarted = own.some((a: Dict) => isRestart(a) && a.t >= markT - RESTART_EVENT_SLACK_MS && a.t <= r[k] + Math.max(RESTART_EVENT_SLACK_MS, 2 * dt));
+        const restarted = own.some(
+          (a: Dict) => isRestart(a) && a.t >= markT - RESTART_EVENT_SLACK_MS && a.t <= r[k] + Math.max(RESTART_EVENT_SLACK_MS, 2 * dt),
+        );
         if (d < Math.max(min, (small && !restarted ? SMALL_MIN_SHARE : RESTART_MIN_SHARE) * range)) continue;
-        if (!restarted && longFrames.some(([s, len]: number[]) => s <= t[k] + LONG_FRAME_STEP_SLACK_MS && s + len >= t[k - 1] - LONG_FRAME_STEP_SLACK_MS)) continue;
+        if (!restarted && longFrames.some(([s, len]: number[]) => s <= t[k] + LONG_FRAME_STEP_SLACK_MS && s + len >= t[k - 1] - LONG_FRAME_STEP_SLACK_MS))
+          continue;
         const teleports = !transitionOnly && fine && dt > 0 && dt <= JUMP_MAX_DT_MS && d / dt > (JUMP_PEAK_SLOPE * range) / dur;
-        if ((restarted || teleports) && (!worst || d > worst.delta)) worst = { delta: d, from: v[k - 1], to: v[k], atMs: t[k] - markT, evidence: restarted ? 'animation' : 'position' };
+        if ((restarted || teleports) && (!worst || d > worst.delta))
+          worst = { delta: d, from: v[k - 1], to: v[k], atMs: t[k] - markT, evidence: restarted ? 'animation' : 'position' };
       }
-      if (worst) found.push({ label: el.label, prop: PROP_OF[c], delta: round(worst.delta, 2), from: round(worst.from, 2), to: round(worst.to, 2), atMs: round(worst.atMs, 0), evidence: worst.evidence });
+      if (worst)
+        found.push({
+          label: el.label,
+          prop: PROP_OF[c],
+          delta: round(worst.delta, 2),
+          from: round(worst.from, 2),
+          to: round(worst.to, 2),
+          atMs: round(worst.atMs, 0),
+          evidence: worst.evidence,
+        });
     }
   }
   return found.sort((a, b) => b.delta - a.delta);
@@ -72,7 +100,14 @@ export const interruptionJumps = (rec: Dict, markT: number, { durationMs, small 
 
 // An animation restart was seen after the mark but the samples around it are too far apart to follow the
 // value: { median, max } of the intervals there, or null when nothing restarted or the frames were fine.
-const dtsAround = (rec: Dict, markT: number): number[] => rec.elems.flatMap((el: Dict) => (el.r ?? el.t).slice(1).map((x: number, k: number) => [x, x - (el.r ?? el.t)[k]]).filter(([x]: number[]) => Math.abs(x - markT) <= 300).map(([, d]: number[]) => d));
+const dtsAround = (rec: Dict, markT: number): number[] =>
+  rec.elems.flatMap((el: Dict) =>
+    (el.r ?? el.t)
+      .slice(1)
+      .map((x: number, k: number) => [x, x - (el.r ?? el.t)[k]])
+      .filter(([x]: number[]) => Math.abs(x - markT) <= 300)
+      .map(([, d]: number[]) => d),
+  );
 
 // { median, max } of the intervals between the samples within 300 ms of the mark, or null without samples.
 export const markCadence = (rec: Dict, markT: number) => {

@@ -1,5 +1,5 @@
 import { COLS, EPS, PROP_OF, median, round, unwrap } from './series.mjs';
-import { FINE_SAMPLING_MS, JUMP_MAX_DT_MS, JUMP_MIN_STEP, LONG_FRAME_STEP_SLACK_MS, JUMP_PEAK_SLOPE, RESTART_EVENT_SLACK_MS, RESTART_MIN_SHARE, RESTART_WINDOW, SMALL_MIN_SHARE, SMALL_STEP_EPS_FACTOR } from './constants.mjs';
+import { FINE_SAMPLING_MS, JUMP_MAX_DT_MS, JUMP_MIN_STEP, LONG_FRAME_STEP_SLACK_MS, JUMP_PEAK_SLOPE, RESTART_EVENT_SLACK_MS, RESTART_MIN_SHARE, RESTART_WINDOW, SMALL_MIN_SHARE, SMALL_STEP_EPS_FACTOR, } from './constants.mjs';
 const ancestorsOf = (el, byId) => {
     const chain = new Set([el.id]);
     for (let p = el.parent, guard = 0; p && guard < 64; p = byId.get(p)?.parent, guard++)
@@ -64,14 +64,26 @@ export const interruptionJumps = (rec, markT, { durationMs, small = false, longF
                     worst = { delta: d, from: v[k - 1], to: v[k], atMs: t[k] - markT, evidence: restarted ? 'animation' : 'position' };
             }
             if (worst)
-                found.push({ label: el.label, prop: PROP_OF[c], delta: round(worst.delta, 2), from: round(worst.from, 2), to: round(worst.to, 2), atMs: round(worst.atMs, 0), evidence: worst.evidence });
+                found.push({
+                    label: el.label,
+                    prop: PROP_OF[c],
+                    delta: round(worst.delta, 2),
+                    from: round(worst.from, 2),
+                    to: round(worst.to, 2),
+                    atMs: round(worst.atMs, 0),
+                    evidence: worst.evidence,
+                });
         }
     }
     return found.sort((a, b) => b.delta - a.delta);
 };
 // An animation restart was seen after the mark but the samples around it are too far apart to follow the
 // value: { median, max } of the intervals there, or null when nothing restarted or the frames were fine.
-const dtsAround = (rec, markT) => rec.elems.flatMap((el) => (el.r ?? el.t).slice(1).map((x, k) => [x, x - (el.r ?? el.t)[k]]).filter(([x]) => Math.abs(x - markT) <= 300).map(([, d]) => d));
+const dtsAround = (rec, markT) => rec.elems.flatMap((el) => (el.r ?? el.t)
+    .slice(1)
+    .map((x, k) => [x, x - (el.r ?? el.t)[k]])
+    .filter(([x]) => Math.abs(x - markT) <= 300)
+    .map(([, d]) => d));
 // { median, max } of the intervals between the samples within 300 ms of the mark, or null without samples.
 export const markCadence = (rec, markT) => {
     const dts = dtsAround(rec, markT);

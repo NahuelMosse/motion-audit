@@ -1,6 +1,26 @@
 // Helpers that drive the page: tracing a gesture, snapshots, forced pseudo-states over CDP,
 // navigation with redirect checks.
-import { CALIBRATION_CYCLES, CLIP_MARGIN_PX, IDLE_NOISE_MS, VIEWPORT, HYDRATION_WAIT_MS, LOGIN_PATH, LONG_FRAME_MS, NAV_TIMEOUT_MS, PAGE_SCRIPT_MIN_MS, PIXEL_BLOCK_PX, PIXEL_CHANNEL_TOLERANCE, PIXEL_MIN_BLOCKS, RELOAD_WAIT_MS, SETTLE_MAX_MS, TRACE_MIN_SIZE_PX, TRACE_MOUNT_CAP, TRACE_PAGE_CAP, TRACE_SUBTREE_CAP, WAIT_FOR_TIMEOUT_MS } from './constants.mjs';
+import {
+  CALIBRATION_CYCLES,
+  CLIP_MARGIN_PX,
+  IDLE_NOISE_MS,
+  VIEWPORT,
+  HYDRATION_WAIT_MS,
+  LOGIN_PATH,
+  LONG_FRAME_MS,
+  NAV_TIMEOUT_MS,
+  PAGE_SCRIPT_MIN_MS,
+  PIXEL_BLOCK_PX,
+  PIXEL_CHANNEL_TOLERANCE,
+  PIXEL_MIN_BLOCKS,
+  RELOAD_WAIT_MS,
+  SETTLE_MAX_MS,
+  TRACE_MIN_SIZE_PX,
+  TRACE_MOUNT_CAP,
+  TRACE_PAGE_CAP,
+  TRACE_SUBTREE_CAP,
+  WAIT_FOR_TIMEOUT_MS,
+} from './constants.mjs';
 import { COLS, analyzeRecording } from './series.mjs';
 import type { BrowserContext, ElementHandle } from 'playwright';
 import type { Dict, Page } from './types.mjs';
@@ -10,12 +30,37 @@ export type LoafEntry = [number, number, Dict[]?];
 
 export class AuditError extends Error {}
 
-export const TRACER_CONFIG = { cols: COLS, skip: ['SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'BR', 'TEMPLATE'], subtreeCap: TRACE_SUBTREE_CAP, pageCap: TRACE_PAGE_CAP, mountCap: TRACE_MOUNT_CAP, minSize: TRACE_MIN_SIZE_PX };
+export const TRACER_CONFIG = {
+  cols: COLS,
+  skip: ['SCRIPT', 'STYLE', 'LINK', 'META', 'NOSCRIPT', 'BR', 'TEMPLATE'],
+  subtreeCap: TRACE_SUBTREE_CAP,
+  pageCap: TRACE_PAGE_CAP,
+  mountCap: TRACE_MOUNT_CAP,
+  minSize: TRACE_MIN_SIZE_PX,
+};
 
-export const snapshot = (h: ElementHandle<Element>, props: string[]) => h.evaluate((n: Element, p: string[]) => { const cs = getComputedStyle(n); return Object.fromEntries(p.map((x: string) => [x, cs.getPropertyValue(x)])); }, props);
+export const snapshot = (h: ElementHandle<Element>, props: string[]) =>
+  h.evaluate((n: Element, p: string[]) => {
+    const cs = getComputedStyle(n);
+    return Object.fromEntries(p.map((x: string) => [x, cs.getPropertyValue(x)]));
+  }, props);
 export const diff = (a: Dict, b: Dict) => Object.keys(a).filter((k) => a[k] !== b[k]);
-export const shot = async (page: Page, box: { x: number; y: number; width: number; height: number }) => (await page.screenshot({ clip: { x: Math.max(0, box.x - CLIP_MARGIN_PX), y: Math.max(0, box.y - CLIP_MARGIN_PX), width: box.width + 2 * CLIP_MARGIN_PX, height: box.height + 2 * CLIP_MARGIN_PX } })).toString('base64');
-export const toMs = (list: unknown) => String(list).split(',').map((s) => s.trim()).map((s) => (s.endsWith('ms') ? parseFloat(s) : parseFloat(s) * 1000));
+export const shot = async (page: Page, box: { x: number; y: number; width: number; height: number }) =>
+  (
+    await page.screenshot({
+      clip: {
+        x: Math.max(0, box.x - CLIP_MARGIN_PX),
+        y: Math.max(0, box.y - CLIP_MARGIN_PX),
+        width: box.width + 2 * CLIP_MARGIN_PX,
+        height: box.height + 2 * CLIP_MARGIN_PX,
+      },
+    })
+  ).toString('base64');
+export const toMs = (list: unknown) =>
+  String(list)
+    .split(',')
+    .map((s) => s.trim())
+    .map((s) => (s.endsWith('ms') ? parseFloat(s) : parseFloat(s) * 1000));
 
 // Records one gesture: the tracer follows `root` and its subtree while `action` runs.
 export const traced = async (page: Page, root: ElementHandle<Element>, action: () => unknown) => {
@@ -25,7 +70,11 @@ export const traced = async (page: Page, root: ElementHandle<Element>, action: (
   const rec = await page.evaluate(() => window.__mt.end('m'));
   const to = await page.evaluate(() => window.__mt.now());
   const loaf = await page.evaluate(() => window.__mt.loaf);
-  return { rec, motion: analyzeRecording(rec, { longFrames: longWindows(loaf, from, unattributedLimit(page)) }), long: longFramesBetween(loaf, from, to, unattributedLimit(page)) };
+  return {
+    rec,
+    motion: analyzeRecording(rec, { longFrames: longWindows(loaf, from, unattributedLimit(page)) }),
+    long: longFramesBetween(loaf, from, to, unattributedLimit(page)),
+  };
 };
 
 // How long a frame with no application script must be to count: LONG_FRAME_MS, or more on a machine
@@ -46,7 +95,10 @@ export const auxPage = async (context: BrowserContext, { session = false } = {})
     const own = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1, ...(session ? { storageState: await context.storageState() } : {}) });
     const page = await own.newPage();
     const close = page.close.bind(page);
-    page.close = async (options?: { reason?: string }) => { await close(options).catch(() => {}); await own.close().catch(() => {}); };
+    page.close = async (options?: { reason?: string }) => {
+      await close(options).catch(() => {});
+      await own.close().catch(() => {});
+    };
     return page;
   }
 };
@@ -66,10 +118,17 @@ export const calibrateFrames = async (context: BrowserContext) => {
   const page = await auxPage(context);
   try {
     await page.setViewportSize(VIEWPORT);
-    await page.setContent('<body style="margin:0"><style>button{margin:40px;padding:8px 14px;transition:background-color 140ms}button:hover{background:#ddd}</style><button id="b">Probe</button>' + '<p>text</p>'.repeat(200) + '</body>');
+    await page.setContent(
+      '<body style="margin:0"><style>button{margin:40px;padding:8px 14px;transition:background-color 140ms}button:hover{background:#ddd}</style><button id="b">Probe</button>' +
+        '<p>text</p>'.repeat(200) +
+        '</body>',
+    );
     await page.evaluate(() => {
       window.__noise = [];
-      if (PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame')) new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__noise.push(e.duration); }).observe({ type: 'long-animation-frame', buffered: true });
+      if (PerformanceObserver.supportedEntryTypes?.includes('long-animation-frame'))
+        new PerformanceObserver((l) => {
+          for (const e of l.getEntries()) window.__noise.push(e.duration);
+        }).observe({ type: 'long-animation-frame', buffered: true });
     });
     const box = (await (await page.$('#b'))!.boundingBox())!;
     const clip = { x: box.x - 6, y: box.y - 6, width: box.width + 12, height: box.height + 12 };
@@ -97,26 +156,31 @@ const auditWork = (scripts: Dict[]) => scripts.filter((s) => !s.url).reduce((sum
 // the audit's own script time is taken out. Frames with no script at all (style, layout, paint) count
 // when they are over `unattributedMs`, and so do frames whose page scripts are short (PAGE_SCRIPT_MIN_MS).
 const pageScripts = (scripts: Dict[]) => scripts.filter((x) => x.url).reduce((sum: number, x) => sum + x.duration, 0);
-const pageOwned = (d: number, scripts: Dict[], unattributedMs: number) => d - auditWork(scripts) > (pageScripts(scripts) >= PAGE_SCRIPT_MIN_MS ? LONG_FRAME_MS : unattributedMs);
-export const longFramesBetween = (loaf: LoafEntry[], from: number, to = Infinity, unattributedMs = LONG_FRAME_MS) => loaf
-  .filter(([s, d, scripts]) => s + d >= from && s <= to && pageOwned(d, scripts ?? [], unattributedMs))
-  .map(([, d, scripts]) => ({ duration: Math.round(d), scripts: (scripts ?? []).filter((x) => x.url) }));
+const pageOwned = (d: number, scripts: Dict[], unattributedMs: number) =>
+  d - auditWork(scripts) > (pageScripts(scripts) >= PAGE_SCRIPT_MIN_MS ? LONG_FRAME_MS : unattributedMs);
+export const longFramesBetween = (loaf: LoafEntry[], from: number, to = Infinity, unattributedMs = LONG_FRAME_MS) =>
+  loaf
+    .filter(([s, d, scripts]) => s + d >= from && s <= to && pageOwned(d, scripts ?? [], unattributedMs))
+    .map(([, d, scripts]) => ({ duration: Math.round(d), scripts: (scripts ?? []).filter((x) => x.url) }));
 
 // [[start, duration]] of the page's long frames (the ones longFramesBetween reports) that end after `from`:
 // a step in one of them is that frame. A frame no longer than the machine's own noise explains nothing.
-export const longWindows = (loaf: LoafEntry[], from: number, unattributedMs = LONG_FRAME_MS) => loaf
-  .filter(([s, d, scripts]) => s + d >= from && pageOwned(d, scripts ?? [], unattributedMs))
-  .map(([s, d]) => [s, d]);
+export const longWindows = (loaf: LoafEntry[], from: number, unattributedMs = LONG_FRAME_MS) =>
+  loaf.filter(([s, d, scripts]) => s + d >= from && pageOwned(d, scripts ?? [], unattributedMs)).map(([s, d]) => [s, d]);
 
 // Which scripts a long frame is attributed to, from the LoAF `scripts[]`.
 export const describeLong = (long: { duration: number; scripts?: Dict[] }[]) => {
   const frames = long.map((l) => l.duration);
   const byUrl = new Map<string, number>();
-  for (const l of long) for (const s of l.scripts ?? []) {
-    const name = s.url ? s.url.replace(/^.*\//, '').replace(/\?.*$/, '') || s.url : '(inline or injected script)';
-    byUrl.set(name, (byUrl.get(name) ?? 0) + s.duration);
-  }
-  const top = [...byUrl.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([n, d]) => `${n} ${d} ms`);
+  for (const l of long)
+    for (const s of l.scripts ?? []) {
+      const name = s.url ? s.url.replace(/^.*\//, '').replace(/\?.*$/, '') || s.url : '(inline or injected script)';
+      byUrl.set(name, (byUrl.get(name) ?? 0) + s.duration);
+    }
+  const top = [...byUrl.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2)
+    .map(([n, d]) => `${n} ${d} ms`);
   return { frames, culprit: top.length ? `scripts: ${top.join(', ')}` : 'no script attributed (style, layout or paint)' };
 };
 
@@ -127,9 +191,15 @@ export const createPseudoStates = async (context: BrowserContext, page: Page) =>
   await session.send('DOM.enable');
   await session.send('CSS.enable');
   const nodeId = async (handle: ElementHandle<Element>, up = 0) => {
-    await handle.evaluate((n: Element, levels: number) => { let e = n; for (let i = 0; i < levels && e.parentElement; i++) e = e.parentElement; window.__maTarget = e; }, up);
+    await handle.evaluate((n: Element, levels: number) => {
+      let e = n;
+      for (let i = 0; i < levels && e.parentElement; i++) e = e.parentElement;
+      window.__maTarget = e;
+    }, up);
     const { result } = await session.send('Runtime.evaluate', { expression: 'window.__maTarget' });
-    await handle.evaluate(() => { delete window.__maTarget; });
+    await handle.evaluate(() => {
+      delete window.__maTarget;
+    });
     return (await session.send('DOM.requestNode', { objectId: result.objectId! })).nodeId;
   };
   return {
@@ -141,7 +211,9 @@ export const createPseudoStates = async (context: BrowserContext, page: Page) =>
       for (const { id, states: s } of ids) await session.send('CSS.forcePseudoState', { nodeId: id, forcedPseudoClasses: s });
       return ids;
     },
-    async clear(ids: { id: number }[]) { for (const { id } of ids) await session.send('CSS.forcePseudoState', { nodeId: id, forcedPseudoClasses: [] }); },
+    async clear(ids: { id: number }[]) {
+      for (const { id } of ids) await session.send('CSS.forcePseudoState', { nodeId: id, forcedPseudoClasses: [] });
+    },
     detach: () => session.detach().catch(() => {}),
     session,
   };
@@ -170,24 +242,40 @@ export const load = async (page: Page, url: string, { waitFor, allowRedirect = f
     if (LOGIN_PATH.test(final.pathname + final.search) && !LOGIN_PATH.test(requested.pathname)) {
       throw new AuditError(`${url} redirected to ${landed}: that is a login page, not the page to audit. Pass --storage-state <file> with a logged-in session`);
     }
-    if (!allowRedirect) throw new AuditError(`${url} redirected to ${landed}: the page audited is not the one requested. Audit that URL, or pass --allow-redirect to audit where it lands`);
+    if (!allowRedirect)
+      throw new AuditError(
+        `${url} redirected to ${landed}: the page audited is not the one requested. Audit that URL, or pass --allow-redirect to audit where it lands`,
+      );
     return landed;
   };
   verify();
   if (waitFor) {
-    try { await page.waitForSelector(waitFor, { state: 'visible', timeout: WAIT_FOR_TIMEOUT_MS }); } catch (e) {
-      throw new AuditError(`--wait-for "${waitFor}" did not appear within ${WAIT_FOR_TIMEOUT_MS / 1000} s on ${page.url()}: ${(e as Error).message.split('\n')[0]}`);
+    try {
+      await page.waitForSelector(waitFor, { state: 'visible', timeout: WAIT_FOR_TIMEOUT_MS });
+    } catch (e) {
+      throw new AuditError(
+        `--wait-for "${waitFor}" did not appear within ${WAIT_FOR_TIMEOUT_MS / 1000} s on ${page.url()}: ${(e as Error).message.split('\n')[0]}`,
+      );
     }
   }
   // The first load of a URL gets the full hydration wait; the probes' reloads of it a short one,
   // then until its own entrance animations have finished.
   const reload = loadedUrls.get(page)?.has(url);
   await page.waitForTimeout(reload ? RELOAD_WAIT_MS : HYDRATION_WAIT_MS);
-  await page.evaluate((cap) => new Promise((resolve: (value?: any) => void) => {
-    const end = performance.now() + cap;
-    const check = () => (document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)) && performance.now() < end ? setTimeout(check, 50) : resolve());
-    check();
-  }), SETTLE_MAX_MS).catch(() => {});
+  await page
+    .evaluate(
+      (cap) =>
+        new Promise((resolve: (value?: any) => void) => {
+          const end = performance.now() + cap;
+          const check = () =>
+            document.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime)) && performance.now() < end
+              ? setTimeout(check, 50)
+              : resolve();
+          check();
+        }),
+      SETTLE_MAX_MS,
+    )
+    .catch(() => {});
   if (!loadedUrls.has(page)) loadedUrls.set(page, new Set());
   loadedUrls.get(page)!.add(url);
   const landed = verify();
@@ -199,41 +287,49 @@ export const load = async (page: Page, url: string, { waitFor, allowRedirect = f
 // Decoding happens in a blank page of the same context, away from the page under audit.
 export const createPixelComparer = async (context: BrowserContext) => {
   const page = await auxPage(context);
-  const stats = (a: string, b: string, tolerance: number) => page.evaluate(async ([x, y, tol, block]: [string, string, number, number]) => {
-    const decode = async (b64: string) => {
-      const bin = atob(b64);
-      const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-      const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-      const ctx = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d')!;
-      ctx.drawImage(bmp, 0, 0);
-      return ctx.getImageData(0, 0, bmp.width, bmp.height);
-    };
-    const [p, q] = await Promise.all([decode(x), decode(y)]);
-    const bw = Math.ceil(p.width / block);
-    const bh = Math.ceil(p.height / block);
-    if (p.width !== q.width || p.height !== q.height) return { changed: bw * bh, total: bw * bh, max: 255 };
-    let changed = 0;
-    let max = 0;
-    for (let by = 0; by < bh; by++) {
-      for (let bx = 0; bx < bw; bx++) {
-        const sum = [0, 0, 0, 0, 0, 0, 0, 0];
-        let n = 0;
-        for (let y = by * block; y < Math.min(p.height, (by + 1) * block); y++) {
-          for (let x = bx * block; x < Math.min(p.width, (bx + 1) * block); x++) {
-            const i = (y * p.width + x) * 4;
-            for (let c = 0; c < 4; c++) { sum[c] += p.data[i + c]; sum[c + 4] += q.data[i + c]; }
-            n++;
+  const stats = (a: string, b: string, tolerance: number) =>
+    page.evaluate(
+      async ([x, y, tol, block]: [string, string, number, number]) => {
+        const decode = async (b64: string) => {
+          const bin = atob(b64);
+          const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+          const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+          const ctx = new OffscreenCanvas(bmp.width, bmp.height).getContext('2d')!;
+          ctx.drawImage(bmp, 0, 0);
+          return ctx.getImageData(0, 0, bmp.width, bmp.height);
+        };
+        const [p, q] = await Promise.all([decode(x), decode(y)]);
+        const bw = Math.ceil(p.width / block);
+        const bh = Math.ceil(p.height / block);
+        if (p.width !== q.width || p.height !== q.height) return { changed: bw * bh, total: bw * bh, max: 255 };
+        let changed = 0;
+        let max = 0;
+        for (let by = 0; by < bh; by++) {
+          for (let bx = 0; bx < bw; bx++) {
+            const sum = [0, 0, 0, 0, 0, 0, 0, 0];
+            let n = 0;
+            for (let y = by * block; y < Math.min(p.height, (by + 1) * block); y++) {
+              for (let x = bx * block; x < Math.min(p.width, (bx + 1) * block); x++) {
+                const i = (y * p.width + x) * 4;
+                for (let c = 0; c < 4; c++) {
+                  sum[c] += p.data[i + c];
+                  sum[c + 4] += q.data[i + c];
+                }
+                n++;
+              }
+            }
+            const d = Math.max(...[0, 1, 2, 3].map((c) => Math.abs(sum[c] - sum[c + 4]) / n));
+            if (d > tol) changed++;
+            if (d > max) max = d;
           }
         }
-        const d = Math.max(...[0, 1, 2, 3].map((c) => Math.abs(sum[c] - sum[c + 4]) / n));
-        if (d > tol) changed++;
-        if (d > max) max = d;
-      }
-    }
-    return { changed, total: bw * bh, max: Math.round(max) };
-  }, [a, b, tolerance, PIXEL_BLOCK_PX] as [string, string, number, number]);
+        return { changed, total: bw * bh, max: Math.round(max) };
+      },
+      [a, b, tolerance, PIXEL_BLOCK_PX] as [string, string, number, number],
+    );
   return {
-    stats: (a: string, b: string, tolerance = PIXEL_CHANNEL_TOLERANCE) => (a === b ? Promise.resolve({ changed: 0, total: 1, max: 0 }) : stats(a, b, tolerance)),
+    stats: (a: string, b: string, tolerance = PIXEL_CHANNEL_TOLERANCE) =>
+      a === b ? Promise.resolve({ changed: 0, total: 1, max: 0 }) : stats(a, b, tolerance),
     // Whether the two screenshots show a visible difference.
     async differ(a: string, b: string) {
       if (a === b) return false;

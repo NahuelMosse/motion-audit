@@ -12,7 +12,13 @@ const SIGNIFICANT_OVERSHOOT = 5;
  */
 export const readReport = (file: string): Report => {
   let report: Report;
-  try { report = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`cannot read report ${file}: ${e instanceof SyntaxError ? 'not valid JSON (content not shown)' : (e as NodeJS.ErrnoException).code ?? 'unreadable'}`); }
+  try {
+    report = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (e) {
+    throw new Error(
+      `cannot read report ${file}: ${e instanceof SyntaxError ? 'not valid JSON (content not shown)' : ((e as NodeJS.ErrnoException).code ?? 'unreadable')}`,
+    );
+  }
   if (report.schemaVersion !== 1) throw new Error(`${file}: unsupported schemaVersion ${report.schemaVersion} (expected 1)`);
   return report;
 };
@@ -42,7 +48,8 @@ const differences = (am: Dict | null, ad: Dict | null, bm: Dict | null, bd: Dict
   const out: string[] = [];
   const da = am?.durationMs ?? ad?.duration ?? 0;
   const db = bm?.durationMs ?? bd?.duration ?? 0;
-  if (Math.abs(db - da) >= SIGNIFICANT_MS || Math.max(da, db) / Math.max(1, Math.min(da, db)) > SIGNIFICANT_RATIO) out.push(`duration ${db - da > 0 ? '+' : ''}${db - da} ms`);
+  if (Math.abs(db - da) >= SIGNIFICANT_MS || Math.max(da, db) / Math.max(1, Math.min(da, db)) > SIGNIFICANT_RATIO)
+    out.push(`duration ${db - da > 0 ? '+' : ''}${db - da} ms`);
   if (am && bm && am.shape !== bm.shape) out.push(`curve ${am.shape} -> ${bm.shape}`);
   if (am && bm && Math.abs(am.overshootPct - bm.overshootPct) >= SIGNIFICANT_OVERSHOOT) out.push(`overshoot ${am.overshootPct} -> ${bm.overshootPct} %`);
   return out;
@@ -66,7 +73,9 @@ export const compareReports = (ref: Report, mine: Report) => {
       const diff = differences(am, declared(a, moment), bm, declared(b, moment));
       if (!diff) continue;
       if (diff.length) differ++;
-      lines.push(`${a.label} ${moment}: ref ${describe(am, declared(a, moment))} · mine ${describe(bm, declared(b, moment))} · ${diff.length ? `diff: ${diff.join(', ')}` : 'matches'}`);
+      lines.push(
+        `${a.label} ${moment}: ref ${describe(am, declared(a, moment))} · mine ${describe(bm, declared(b, moment))} · ${diff.length ? `diff: ${diff.join(', ')}` : 'matches'}`,
+      );
     }
   }
   const refIds = new Set(ref.findings.map((f) => f.id));

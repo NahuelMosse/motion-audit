@@ -1,4 +1,4 @@
-import { LONG_FRAME_STEP_SLACK_MS, FRAME_MS, DENSE_MAX_MS, SERIES_JUMP_MAX_DT_MS, SERIES_PEAK_SLOPE, SERIES_NEIGHBOUR_RATIO, JUMP_MIN_SHARE, OVERSHOOT_SPRING_PCT, REMOUNT_GAP_FRAMES } from './constants.mjs';
+import { LONG_FRAME_STEP_SLACK_MS, FRAME_MS, DENSE_MAX_MS, SERIES_JUMP_MAX_DT_MS, SERIES_PEAK_SLOPE, SERIES_NEIGHBOUR_RATIO, JUMP_MIN_SHARE, OVERSHOOT_SPRING_PCT, REMOUNT_GAP_FRAMES, } from './constants.mjs';
 export const round = (x, d = 1) => Math.round(x * 10 ** d) / 10 ** d;
 export const median = (a) => {
     const s = [...a].sort((x, y) => x - y);
@@ -7,13 +7,43 @@ export const median = (a) => {
     return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 export const COLS = ['left', 'top', 'width', 'height', 'opacity', 'tx', 'ty', 'sx', 'sy', 'rot', 'ow', 'oh'];
-export const PROP_OF = { left: 'left', top: 'top', width: 'width', height: 'height', opacity: 'opacity', tx: 'translateX', ty: 'translateY', sx: 'scaleX', sy: 'scaleY', rot: 'rotate', ow: 'layoutWidth', oh: 'layoutHeight' };
-export const EPS = { left: 1, top: 1, width: 1, height: 1, translateX: 1, translateY: 1, scaleX: 0.01, scaleY: 0.01, rotate: 1, opacity: 0.02, layoutWidth: 1, layoutHeight: 1 };
+export const PROP_OF = {
+    left: 'left',
+    top: 'top',
+    width: 'width',
+    height: 'height',
+    opacity: 'opacity',
+    tx: 'translateX',
+    ty: 'translateY',
+    sx: 'scaleX',
+    sy: 'scaleY',
+    rot: 'rotate',
+    ow: 'layoutWidth',
+    oh: 'layoutHeight',
+};
+export const EPS = {
+    left: 1,
+    top: 1,
+    width: 1,
+    height: 1,
+    translateX: 1,
+    translateY: 1,
+    scaleX: 0.01,
+    scaleY: 0.01,
+    rotate: 1,
+    opacity: 0.02,
+    layoutWidth: 1,
+    layoutHeight: 1,
+};
 const SHAPES = [
     ['linear', (u) => u],
-    ['ease-out', (u) => 1 - (1 - u) ** 2], ['ease-out', (u) => 1 - (1 - u) ** 3], ['ease-out', (u) => 1 - (1 - u) ** 5],
-    ['ease-in', (u) => u ** 2], ['ease-in', (u) => u ** 3],
-    ['ease-in-out', (u) => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2)], ['ease-in-out', (u) => (u < 0.5 ? 4 * u ** 3 : 1 - 4 * (1 - u) ** 3)],
+    ['ease-out', (u) => 1 - (1 - u) ** 2],
+    ['ease-out', (u) => 1 - (1 - u) ** 3],
+    ['ease-out', (u) => 1 - (1 - u) ** 5],
+    ['ease-in', (u) => u ** 2],
+    ['ease-in', (u) => u ** 3],
+    ['ease-in-out', (u) => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2)],
+    ['ease-in-out', (u) => (u < 0.5 ? 4 * u ** 3 : 1 - 4 * (1 - u) ** 3)],
 ];
 // The curve family that fits a settled motion best. The animation began somewhere after the last unmoved
 // sample and ended somewhere before the first settled one: on a machine that drops frames those intervals
@@ -78,7 +108,10 @@ const findJumps = (t, v, start, settle, amp, t0, shape, reads = t) => {
         const read = reads[k] - reads[k - 1];
         return dt > 0 && dt <= SERIES_JUMP_MAX_DT_MS && read <= SERIES_JUMP_MAX_DT_MS ? Math.abs(v[k] - v[k - 1]) / dt : null;
     };
-    const fast = (k) => { const x = velocity(k); return x !== null && x >= peak * avgVelocity; };
+    const fast = (k) => {
+        const x = velocity(k);
+        return x !== null && x >= peak * avgVelocity;
+    };
     for (let k = start + 1; k <= settle; k++) {
         // Chromium can sample a frame in the middle of a teleport: the step spreads over consecutive intervals that are each
         // faster than any curve peaks. They are one jump, compared with the intervals on both sides of the run.
@@ -132,8 +165,10 @@ const findJumps = (t, v, start, settle, amp, t0, shape, reads = t) => {
 const legJumps = (t, v, eps, t0, reads = t) => {
     const first = v[0];
     let peak = 0;
-    v.forEach((x, i) => { if (Math.abs(x - first) > Math.abs(v[peak] - first))
-        peak = i; });
+    v.forEach((x, i) => {
+        if (Math.abs(x - first) > Math.abs(v[peak] - first))
+            peak = i;
+    });
     const tol = Math.abs(v[peak] - first) * 0.005;
     let arrive = peak;
     while (arrive > 0 && Math.abs(v[arrive - 1] - v[peak]) <= tol)
@@ -143,7 +178,10 @@ const legJumps = (t, v, eps, t0, reads = t) => {
         depart++;
     const out = [];
     let unresolved = 0;
-    for (const [a, b] of [[0, arrive], [depart, v.length - 1]]) {
+    for (const [a, b] of [
+        [0, arrive],
+        [depart, v.length - 1],
+    ]) {
         const leg = analyzeSeries(t.slice(a, b + 1), v.slice(a, b + 1), eps, [], [], reads.slice(a, b + 1));
         for (const j of leg?.jumps ?? [])
             out.push({ atMs: round(leg.startT + j.atMs - t0, 0), size: j.size });
@@ -252,7 +290,21 @@ export const analyzeSeries = (t, v, eps, cuts = [], longFrames = [], reads = t) 
             return !longFrames.some(([s, len]) => s <= to + LONG_FRAME_STEP_SLACK_MS && s + len >= from - LONG_FRAME_STEP_SLACK_MS);
         });
     }
-    return { from: round(v[start - 1], 2), to: round(final, 2), startT: t0, firstT: t[start], durationMs: round(t[settle] - t0, 0), samples: settle - start + 1, easeInTie, cadence: cadenceOf(t.slice(start - 1, settle + 1)), overshootPct, shape, settled, jumps, unresolved };
+    return {
+        from: round(v[start - 1], 2),
+        to: round(final, 2),
+        startT: t0,
+        firstT: t[start],
+        durationMs: round(t[settle] - t0, 0),
+        samples: settle - start + 1,
+        easeInTie,
+        cadence: cadenceOf(t.slice(start - 1, settle + 1)),
+        overshootPct,
+        shape,
+        settled,
+        jumps,
+        unresolved,
+    };
 };
 // Whether a move is an animation: seen in more than one frame and longer than two 60 Hz frames. A change seen in a
 // single frame is a step however long that frame lasted (a machine that drops frames has 100 ms frames).
@@ -282,13 +334,17 @@ export const joinRemounts = (elems) => {
         if (a.root || frameOf.get(a.t.at(-1)) >= frames.length - 2)
             continue;
         const gap = (b) => frameOf.get(b.t[0]) - frameOf.get(a.t.at(-1));
-        const b = elems.filter((x) => x !== a && !x.root && !taken.has(x) && x.parent === a.parent && kindOf(x) === kindOf(a) && gap(x) > 0 && gap(x) <= REMOUNT_GAP_FRAMES).sort((x, y) => x.t[0] - y.t[0])[0];
+        const b = elems
+            .filter((x) => x !== a && !x.root && !taken.has(x) && x.parent === a.parent && kindOf(x) === kindOf(a) && gap(x) > 0 && gap(x) <= REMOUNT_GAP_FRAMES)
+            .sort((x, y) => x.t[0] - y.t[0])[0];
         if (b) {
             next.set(a, b);
             taken.add(b);
         }
     }
-    return elems.filter((e) => !taken.has(e)).map((head) => {
+    return elems
+        .filter((e) => !taken.has(e))
+        .map((head) => {
         if (!next.has(head))
             return head;
         const joined = { ...head, cuts: [] };
@@ -312,7 +368,9 @@ export const joinRemounts = (elems) => {
  * @param rec a recording from the page tracer
  * @param options
  */
-export const analyzeRecording = (rec, { longFrames = [] } = {}) => joinRemounts(rec?.elems ?? []).map((e) => analyzeElement(e, longFrames)).filter(Boolean);
+export const analyzeRecording = (rec, { longFrames = [] } = {}) => joinRemounts(rec?.elems ?? [])
+    .map((e) => analyzeElement(e, longFrames))
+    .filter(Boolean);
 /**
  * 'ease-in' when the curve starts slower than it ends; 'linear'; otherwise 'ok'.
  * @param e a CSS easing function

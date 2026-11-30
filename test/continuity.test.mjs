@@ -15,13 +15,20 @@ const interrupted = ({ ease, dur, share, rand, minF, maxF, after }) => {
 };
 
 // CSS reverses from the live value with a shortened duration.
-const reverseFromLive = (ease, dur) => (p0, s) => { const d2 = dur * (p0 / AMP); return p0 * (1 - ease(s / d2)); };
+const reverseFromLive = (ease, dur) => (p0, s) => {
+  const d2 = dur * (p0 / AMP);
+  return p0 * (1 - ease(s / d2));
+};
 // A keyframe class swap: the closing animation starts at its own `from` (fully open).
-const restartAtFrom = (ease, dur) => (p0, s) => AMP * (1 - ease(s / dur));
+const restartAtFrom = (ease, dur) => (_p0, s) => AMP * (1 - ease(s / dur));
 
 test('a CSS transition reversing from its live value is never flagged, sampled every 1 to 4 frames', () => {
   for (const [name, ease] of Object.entries(EASINGS)) {
-    for (const [minF, maxF] of [[1, 1], [1, 3], [2, 4]]) {
+    for (const [minF, maxF] of [
+      [1, 1],
+      [1, 3],
+      [2, 4],
+    ]) {
       let flagged = 0;
       for (let seed = 1; seed <= 100; seed++) {
         const rand = prng(seed * 104729);
@@ -51,7 +58,11 @@ test('a reversal with no Animation objects is not flagged when sampling is too c
 
 test('a keyframe animation that restarts at its from value is flagged at any sampling density', () => {
   const ease = EASINGS['strong ease-out'];
-  for (const [minF, maxF] of [[1, 1], [1, 3], [2, 4]]) {
+  for (const [minF, maxF] of [
+    [1, 1],
+    [1, 3],
+    [2, 4],
+  ]) {
     let flagged = 0;
     for (let seed = 1; seed <= 60; seed++) {
       const rand = prng(seed * 17);
@@ -107,7 +118,11 @@ test('small mode judges a 12 px hover snap against the property range', () => {
   const times = irregularTimes(prng(3), -3 * FRAME, 500, 1, 1);
   const m = 200;
   const ty = times.map((t) => (t < 0 ? 0 : t <= m ? -12 * (t / 400) : 0));
-  const el = txElement(times, times.map(() => 0), { ty });
+  const el = txElement(
+    times,
+    times.map(() => 0),
+    { ty },
+  );
   const rec = { marks: [m], elems: [el], anims: [{ t: m + 5, nodeId: 1, type: 'cancel', props: ['transform'], explicitFrom: false }] };
   assert.equal(interruptionJumps(rec, m, { durationMs: 400 }).length, 0, 'a 12 px range is below the 24 px step of a toggle panel');
   assert.equal(interruptionJumps(rec, m, { durationMs: 400, small: true }).length, 1);

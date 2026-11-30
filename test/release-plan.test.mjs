@@ -7,7 +7,7 @@ const sha = 'a'.repeat(40);
 const gitHead = 'b'.repeat(40);
 const shasum = 'c'.repeat(40);
 
-test('a version this run publishes is tagged with this run\'s commit', () => {
+test("a version this run publishes is tagged with this run's commit", () => {
   assert.deepEqual(tagTarget({ publishedHere: true, sha, gitHead: '', commitExists: false }), { sha });
 });
 
@@ -54,8 +54,14 @@ const plan = ({ ref = 'main', refType = 'branch', npm = {}, packed = shasum, tag
   };
   const result = planRelease({
     env: { GITHUB_REF_TYPE: refType, GITHUB_REF_NAME: ref, GITHUB_SHA: sha },
-    name: NAME, version: VERSION, pluginVersion, view,
-    pack: (at) => { calls.pack.push(at); return packed; },
+    name: NAME,
+    version: VERSION,
+    pluginVersion,
+    view,
+    pack: (at) => {
+      calls.pack.push(at);
+      return packed;
+    },
     tagExists: () => tagged,
     commitInRepo: () => inRepo,
   });
@@ -63,7 +69,7 @@ const plan = ({ ref = 'main', refType = 'branch', npm = {}, packed = shasum, tag
 };
 const warnings = (result) => result.log.filter((line) => line.startsWith('::warning::'));
 
-test('main with a version npm does not have publishes it and tags the run\'s own commit', () => {
+test("main with a version npm does not have publishes it and tags the run's own commit", () => {
   const { output } = plan({ npm: { version: '' } });
   assert.deepEqual([output.mode, output['tag-sha'], output['dist-tag']], ['publish', sha, 'latest']);
 });
@@ -109,8 +115,17 @@ test('the plan refuses a package.json and plugin.json that differ, and a tag tha
 });
 
 test('a prerelease goes to the next dist-tag', () => {
-  const view = (spec, field) => (spec === NAME ? NAME : '');
-  const { output } = planRelease({ env: { GITHUB_REF_TYPE: 'branch', GITHUB_REF_NAME: 'main', GITHUB_SHA: sha }, name: NAME, version: '1.3.0-rc.0', pluginVersion: '1.3.0-rc.0', view, pack: () => null, tagExists: () => false, commitInRepo: () => false });
+  const view = (spec, _field) => (spec === NAME ? NAME : '');
+  const { output } = planRelease({
+    env: { GITHUB_REF_TYPE: 'branch', GITHUB_REF_NAME: 'main', GITHUB_SHA: sha },
+    name: NAME,
+    version: '1.3.0-rc.0',
+    pluginVersion: '1.3.0-rc.0',
+    view,
+    pack: () => null,
+    tagExists: () => false,
+    commitInRepo: () => false,
+  });
   assert.equal(output['dist-tag'], 'next');
 });
 
@@ -122,14 +137,26 @@ test('every npm pack of the release runs no scripts', () => {
 test('packShasumAt packs a detached worktree of the commit with PACK_ARGS and removes it', () => {
   const gits = [];
   const runs = [];
-  const git = (args) => { gits.push(args); return ''; };
-  const run = (file, args, options) => { runs.push({ file, args, cwd: options.cwd }); return JSON.stringify([{ shasum }]); };
+  const git = (args) => {
+    gits.push(args);
+    return '';
+  };
+  const run = (file, args, options) => {
+    runs.push({ file, args, cwd: options.cwd });
+    return JSON.stringify([{ shasum }]);
+  };
   assert.equal(packShasumAt(gitHead, { git, run }), shasum);
   assert.equal(runs.length, 1);
   assert.match(runs[0].file, /^npm(.cmd)?$/);
   assert.deepEqual(runs[0].args, PACK_ARGS);
   assert.ok(runs[0].args.includes('--ignore-scripts'));
-  assert.deepEqual(gits.map((args) => args.slice(0, 2)), [['worktree', 'add'], ['worktree', 'remove']]);
+  assert.deepEqual(
+    gits.map((args) => args.slice(0, 2)),
+    [
+      ['worktree', 'add'],
+      ['worktree', 'remove'],
+    ],
+  );
   assert.deepEqual(gits[0].slice(2, 3).concat(gits[0].at(-1)), ['--detach', gitHead]);
   assert.equal(runs[0].cwd, gits[0].at(-2), 'npm runs in the worktree that was added');
   assert.equal(gits[1].at(-1), runs[0].cwd, 'and that worktree is removed');
@@ -138,9 +165,28 @@ test('packShasumAt packs a detached worktree of the commit with PACK_ARGS and re
 test('packShasumAt gives null when the worktree cannot be added, when npm fails or prints no shasum, and still removes the worktree', () => {
   const ok = () => JSON.stringify([{ shasum }]);
   let removed = 0;
-  const git = (fail) => (args) => { if (args[1] === 'remove') removed++; return args[1] === 'add' && fail ? null : ''; };
-  assert.equal(packShasumAt(gitHead, { git: git(true), run: () => { throw new Error('must not run'); } }), null);
-  assert.equal(packShasumAt(gitHead, { git: git(false), run: () => { throw new Error('npm failed'); } }), null);
+  const git = (fail) => (args) => {
+    if (args[1] === 'remove') removed++;
+    return args[1] === 'add' && fail ? null : '';
+  };
+  assert.equal(
+    packShasumAt(gitHead, {
+      git: git(true),
+      run: () => {
+        throw new Error('must not run');
+      },
+    }),
+    null,
+  );
+  assert.equal(
+    packShasumAt(gitHead, {
+      git: git(false),
+      run: () => {
+        throw new Error('npm failed');
+      },
+    }),
+    null,
+  );
   assert.equal(packShasumAt(gitHead, { git: git(false), run: () => '[]' }), null);
   assert.equal(packShasumAt(gitHead, { git: git(false), run: () => 'not json' }), null);
   assert.equal(packShasumAt(gitHead, { git: git(false), run: ok }), shasum);
@@ -164,20 +210,27 @@ const hasLine = (step, line) => step.split('\n').some((l) => l.trim() === line);
 const NOT_NONE = "if: steps.plan.outputs.mode != 'none'";
 
 test('the release test job exposes the plan as outputs, has no condition of its own and runs install, browser and tests unless the mode is none', () => {
-  for (const name of ['mode', 'version', 'dist-tag', 'tag-sha']) assert.match(testJob, new RegExp(`\\n      ${name}: \\$\\{\\{ steps\\.plan\\.outputs\\.${name} \\}\\}`), `test exposes ${name}`);
+  for (const name of ['mode', 'version', 'dist-tag', 'tag-sha'])
+    assert.match(testJob, new RegExp(`\\n      ${name}: \\$\\{\\{ steps\\.plan\\.outputs\\.${name} \\}\\}`), `test exposes ${name}`);
   const header = testJob.slice(0, testJob.indexOf('steps:'));
-  assert.doesNotMatch(header, /\n    if:/);
-  assert.doesNotMatch(header, /\n    needs:/);
+  assert.doesNotMatch(header, /\n {4}if:/);
+  assert.doesNotMatch(header, /\n {4}needs:/);
   assert.match(stepWith(testJob, 'release-plan.mjs'), /id: plan/);
-  assert.ok(!stepWith(testJob, 'release-plan.mjs').split('\n').some((l) => l.trim().startsWith('if:')), 'the plan always runs');
-  for (const text of ['npm ci', 'playwright install', 'npm run test:unit']) assert.ok(hasLine(stepWith(testJob, text), NOT_NONE), `${text} runs unless the mode is none`);
+  assert.ok(
+    !stepWith(testJob, 'release-plan.mjs')
+      .split('\n')
+      .some((l) => l.trim().startsWith('if:')),
+    'the plan always runs',
+  );
+  for (const text of ['npm ci', 'playwright install', 'npm run test:unit'])
+    assert.ok(hasLine(stepWith(testJob, text), NOT_NONE), `${text} runs unless the mode is none`);
   assert.ok(stepWith(testJob, 'npm run test:unit').includes('test/package-install.test.mjs'));
   assert.ok(!/mode == 'pack'|mode == 'publish'/.test(testJob), 'the tests are not limited to one mode');
 });
 
 test('the release publish job needs the test job, reads only its outputs, and each step runs for exactly its mode', () => {
-  assert.match(publishJob, /\n    needs: test\n/);
-  assert.match(publishJob, /\n    if: needs\.test\.outputs\.mode != 'none' \|\| needs\.test\.outputs\.tag-sha != ''\n/);
+  assert.match(publishJob, /\n {4}needs: test\n/);
+  assert.match(publishJob, /\n {4}if: needs\.test\.outputs\.mode != 'none' \|\| needs\.test\.outputs\.tag-sha != ''\n/);
   assert.doesNotMatch(publishJob, /release-plan\.mjs/, 'publish does not recompute the plan');
   assert.doesNotMatch(publishJob, /steps\.plan\./, 'publish reads no plan of its own');
   const publish = stepWith(publishJob, 'npm publish');

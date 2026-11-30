@@ -8,7 +8,11 @@ export class UsageError extends Error {}
 const CLICK_TARGET = Symbol('click target');
 
 // type: 'string' | 'int' | 'number' | 'ratio' | 'bool'; repeat: collected into an array.
-interface Spec { type: string; repeat?: boolean; min?: number }
+interface Spec {
+  type: string;
+  repeat?: boolean;
+  min?: number;
+}
 
 const SPEC: Record<string, Spec> = {
   only: { type: 'string', repeat: true },
@@ -77,7 +81,10 @@ export const parseArgs = (argv: string[]) => {
   const positional: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (!a.startsWith('--')) { positional.push(a); continue; }
+    if (!a.startsWith('--')) {
+      positional.push(a);
+      continue;
+    }
     const eq = a.indexOf('=');
     const flag = eq < 0 ? a.slice(2) : a.slice(2, eq);
     const spec = SPEC[flag];
@@ -87,11 +94,15 @@ export const parseArgs = (argv: string[]) => {
       opts[flag.replace(/-(\w)/g, (_: string, c: string) => c.toUpperCase())] = true;
       continue;
     }
-    if (flag === 'frames' && eq < 0 && (argv[i + 1] === undefined || argv[i + 1].startsWith('--'))) { opts.frames.push(CLICK_TARGET); continue; }
+    if (flag === 'frames' && eq < 0 && (argv[i + 1] === undefined || argv[i + 1].startsWith('--'))) {
+      opts.frames.push(CLICK_TARGET);
+      continue;
+    }
     const raw = eq >= 0 ? a.slice(eq + 1) : argv[++i];
     const value = parseValue(flag, spec, raw);
     const key = flag.replace(/-(\w)/g, (_: string, c: string) => c.toUpperCase());
-    if (spec.repeat) opts[key].push(value); else opts[key] = value;
+    if (spec.repeat) opts[key].push(value);
+    else opts[key] = value;
   }
   if (opts.frames.includes(CLICK_TARGET)) {
     if (!opts.click) throw new UsageError('--frames without a selector needs --click <selector>');

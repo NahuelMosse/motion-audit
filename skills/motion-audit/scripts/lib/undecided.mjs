@@ -2,7 +2,11 @@ import { CONFIRM_MAJORITY, CONFIRM_RUNS } from './constants.mjs';
 import { NO_COVERAGE, coverageOf, isDense, undecidedReason, undecidedSightings, unconfirmedVerdict } from './sightings.mjs';
 const sparseText = (c) => `frames too sparse: median Δt ${c.median} ms, max ${c.max} ms`;
 // What a gesture's recording could see of each of its motions, and the jumps seen in it.
-const elementCoverage = (el) => ({ ran: true, mark: null, moves: Object.entries(el.moments ?? {}).flatMap(([moment, d]) => coverageOf(d.motion, { moment }).moves) });
+const elementCoverage = (el) => ({
+    ran: true,
+    mark: null,
+    moves: Object.entries(el.moments ?? {}).flatMap(([moment, d]) => coverageOf(d.motion, { moment }).moves),
+});
 const elementSaw = (el) => Object.entries(el.moments ?? {}).flatMap(([moment, d]) => d.motion.flatMap((e) => e.moves.filter((m) => m.jumps.length).map((m) => ({ moment, label: e.label, prop: m.prop }))));
 // Undecided rows of a gesture's flaky aspects (`el.unconfirmed`): [{ check, key, detail }], one per sighting. `later`: the
 // re-measures of the element (null where the probe did not run).
@@ -12,7 +16,12 @@ export const undecidedOf = (el, later) => {
     if (unconfirmed.includes('interrupt')) {
         const verdict = unconfirmedVerdict(el.interruptSightings ?? [], later.map((x) => ({ saw: x?.interrupt ?? [], coverage: x?.interruptCoverage ?? NO_COVERAGE })), { mark: true });
         if (verdict !== 'drop')
-            out.push({ check: 'interrupt-jump', key: 'hover', detail: `hover left mid-way: ${undecidedReason(verdict, CONFIRM_RUNS)}`, cadence: el.interruptCadence });
+            out.push({
+                check: 'interrupt-jump',
+                key: 'hover',
+                detail: `hover left mid-way: ${undecidedReason(verdict, CONFIRM_RUNS)}`,
+                cadence: el.interruptCadence,
+            });
     }
     if (unconfirmed.includes('jump')) {
         const reruns = later.map((x) => ({ saw: x ? elementSaw(x) : [], coverage: x ? elementCoverage(x) : NO_COVERAGE }));
@@ -23,7 +32,12 @@ export const undecidedOf = (el, later) => {
                         continue;
                     const verdict = unconfirmedVerdict([{ moment, label: e.label, prop: m.prop, dense: isDense(m.cadence) }], reruns);
                     if (verdict !== 'drop')
-                        out.push({ check: 'jump', key: `${moment} ${e.label} ${m.prop}`, detail: `${moment}: ${e.label} ${m.prop} ${undecidedReason(verdict, CONFIRM_RUNS)}`, cadence: m.cadence });
+                        out.push({
+                            check: 'jump',
+                            key: `${moment} ${e.label} ${m.prop}`,
+                            detail: `${moment}: ${e.label} ${m.prop} ${undecidedReason(verdict, CONFIRM_RUNS)}`,
+                            cadence: m.cadence,
+                        });
                 }
     }
     // A step too coarse to judge (unresolved) in a gesture: ruled out only by a re-measure that could see that motion and saw no jump.
@@ -36,7 +50,12 @@ export const undecidedOf = (el, later) => {
                 const verdict = unconfirmedVerdict([{ moment, label: e.label, prop: m.prop, dense: false }], reruns);
                 const key = `${moment} ${e.label} ${m.prop}`;
                 if (verdict !== 'drop' && !out.some((o) => o.key === key))
-                    out.push({ check: 'jump', key, detail: `${moment}: ${e.label} ${m.prop} has a step the frames were too coarse to judge: ${undecidedReason(verdict, CONFIRM_RUNS)}`, cadence: m.cadence });
+                    out.push({
+                        check: 'jump',
+                        key,
+                        detail: `${moment}: ${e.label} ${m.prop} has a step the frames were too coarse to judge: ${undecidedReason(verdict, CONFIRM_RUNS)}`,
+                        cadence: m.cadence,
+                    });
             }
     return out;
 };
@@ -88,5 +107,12 @@ export const toggleRow = (r) => {
     if (r.jumps.length || !(r.undecided || r.unsure))
         return null;
     const why = r.unsure ? `an animation restart cannot be followed: ${sparseText(r.unsure)}` : undecidedReason(r.undecided, CONFIRM_RUNS);
-    return { kind: 'inconclusive', check: 'not-interruptible', element: r.label, key: 'toggle', detail: `reversed part-way through its motion: ${why}`, cadence: r.unsure ?? r.sightings?.[0]?.cadence ?? r.cadence };
+    return {
+        kind: 'inconclusive',
+        check: 'not-interruptible',
+        element: r.label,
+        key: 'toggle',
+        detail: `reversed part-way through its motion: ${why}`,
+        cadence: r.unsure ?? r.sightings?.[0]?.cadence ?? r.cadence,
+    };
 };

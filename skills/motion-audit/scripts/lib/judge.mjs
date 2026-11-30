@@ -31,7 +31,11 @@ export const judgeElement = (el, policy = {}) => {
         out.push({ kind, element: el.label, detail, key, ...(level ? { level } : {}), ...extra });
     };
     // A check the frames were too sparse to decide: same fingerprint as the finding it could not confirm or rule out.
-    const unsure = (check, detail, key, cadence) => add('inconclusive', `${detail}: frames too sparse: median Δt ${cadence.median} ms, max ${cadence.max} ms`, `${check} ${key}`, undefined, { check, key, cadence });
+    const unsure = (check, detail, key, cadence) => add('inconclusive', `${detail}: frames too sparse: median Δt ${cadence.median} ms, max ${cadence.max} ms`, `${check} ${key}`, undefined, {
+        check,
+        key,
+        cadence,
+    });
     for (const [moment, d] of Object.entries(el.moments)) {
         if (!d)
             continue;
@@ -83,7 +87,9 @@ export const judgeElement = (el, policy = {}) => {
         // with enough samples, densely enough, to fit a curve: no motion recorded, too few samples or sparse ones decide nothing.
         // A declared duration too short to hold that many frames at 60 Hz is not judged by measurement at all (the declared curve
         // is), and a recording that was dense is never called too sparse.
-        const wanted = new Set(animated.filter((p) => easingKind(transitionOf(tr, p).easing) === 'ease-in' && transitionOf(tr, p).duration >= MEASURE_MIN_MS).flatMap(measuredFor));
+        const wanted = new Set(animated
+            .filter((p) => easingKind(transitionOf(tr, p).easing) === 'ease-in' && transitionOf(tr, p).duration >= MEASURE_MIN_MS)
+            .flatMap(measuredFor));
         if (wanted.size) {
             const root = d.motion.find((e) => e.root);
             const label = d.rootLabel ?? root?.label;
@@ -159,7 +165,12 @@ export const inconsistencies = (elements, policy = {}) => {
             continue;
         if (ds.every((x) => closeToToken(x, policy.tokens?.durations)))
             continue;
-        out.push({ kind: 'inconsistent-duration', element: key, key, detail: ds.map((x) => `${x} ms (${byDur.get(x).slice(0, 2).join(', ')}${byDur.get(x).length > 2 ? ', ...' : ''})`).join(' vs ') });
+        out.push({
+            kind: 'inconsistent-duration',
+            element: key,
+            key,
+            detail: ds.map((x) => `${x} ms (${byDur.get(x).slice(0, 2).join(', ')}${byDur.get(x).length > 2 ? ', ...' : ''})`).join(' vs '),
+        });
     }
     return out;
 };

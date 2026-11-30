@@ -19,40 +19,79 @@ const recOf = (times, v, extra = {}) => ({ marks: [times[2]], anims: [], mounted
 
 test('a step sampled at 60 Hz that is not fast enough to be a jump is settled: nothing is left unresolved', () => {
   const t = frames(12);
-  const dense = analyzeSeries(t, stepSeries(t).map((x) => x * 2), 1);
+  const dense = analyzeSeries(
+    t,
+    stepSeries(t).map((x) => x * 2),
+    1,
+  );
   assert.ok(dense.cadence.max <= DENSE_MAX_MS);
   assert.equal(dense.unresolved, 0);
   assert.deepEqual(dense.jumps, []);
   // The same values with the frames spread out over intervals too long to bound the velocity stay undecided.
-  const sparse = analyzeSeries(t.map((x) => x * 3), stepSeries(t).map((x) => x * 2), 1);
+  const sparse = analyzeSeries(
+    t.map((x) => x * 3),
+    stepSeries(t).map((x) => x * 2),
+    1,
+  );
   assert.ok(sparse.cadence.max > JUMP_MAX_DT_MS);
   assert.ok(sparse.unresolved > 0);
 });
 
 test('click gate: 60 Hz recordings of a script-driven step give no inconclusive cadence; sparse ones do', () => {
   const t = frames(12);
-  const dense = analyzeRecording(recOf(t, stepSeries(t).map((x) => x * 2)));
+  const dense = analyzeRecording(
+    recOf(
+      t,
+      stepSeries(t).map((x) => x * 2),
+    ),
+  );
   assert.equal(clickUnsure(dense, recOf(t, [])), null);
   const wide = t.map((x) => x * 5);
-  const sparse = analyzeRecording(recOf(wide, stepSeries(t).map((x) => x * 2)));
+  const sparse = analyzeRecording(
+    recOf(
+      wide,
+      stepSeries(t).map((x) => x * 2),
+    ),
+  );
   assert.ok(clickUnsure(sparse, recOf(wide, []))?.max > DENSE_MAX_MS);
   // frames 40 ms apart (a 25 fps recording) are not dense either: an unresolved step there is undecided, never silent
   const mid = t.map((x) => x * 2.4);
-  assert.ok(clickUnsure(analyzeRecording(recOf(mid, stepSeries(t).map((x) => x * 2))), recOf(mid, []))?.max > DENSE_MAX_MS);
+  assert.ok(
+    clickUnsure(
+      analyzeRecording(
+        recOf(
+          mid,
+          stepSeries(t).map((x) => x * 2),
+        ),
+      ),
+      recOf(mid, []),
+    )?.max > DENSE_MAX_MS,
+  );
 });
 
 test('click gate: a script-driven teleport sampled at 60 Hz is a jump, so no inconclusive row follows', () => {
   const t = frames(40);
-  const v = t.map((x, i) => (i < 4 ? 0 : i < 20 ? 100 * ((i - 4) / 40) : 100 * ((i - 4) / 40) + 150));
+  const v = t.map((_x, i) => (i < 4 ? 0 : i < 20 ? 100 * ((i - 4) / 40) : 100 * ((i - 4) / 40) + 150));
   const rec = recOf(t, v);
   const moved = analyzeRecording(rec);
-  assert.ok(moved.some((e) => e.moves.some((m) => m.jumps.length)), 'the teleport is found');
+  assert.ok(
+    moved.some((e) => e.moves.some((m) => m.jumps.length)),
+    'the teleport is found',
+  );
   assert.equal(clickUnsure(moved, rec), null);
 });
 
 test('recordingCadence reports the intervals after the click only', () => {
   const t = [0, 100, 200, 216.7, 233.3, 250];
-  const rec = { marks: [216.7], elems: [txElement(t, t.map(() => 0))] };
+  const rec = {
+    marks: [216.7],
+    elems: [
+      txElement(
+        t,
+        t.map(() => 0),
+      ),
+    ],
+  };
   assert.deepEqual(recordingCadence(rec), { median: 17, max: 17 });
   assert.equal(recordingCadence({ marks: [], elems: [] }), null);
 });
@@ -65,7 +104,10 @@ const restartRecording = (minF, maxF, seed) => {
   const m = dur * 0.3;
   const times = irregularTimes(rand, -3 * FRAME, m + dur + 200, minF, maxF);
   const tx = times.map((x) => (x < 0 ? 0 : x <= m ? 250 * ease(x / dur) : 250 * (1 - ease((x - m) / dur))));
-  return { m, rec: { marks: [m], elems: [txElement(times, tx)], anims: [{ t: m + 8, nodeId: 1, type: 'animation', props: ['transform'], explicitFrom: true }] } };
+  return {
+    m,
+    rec: { marks: [m], elems: [txElement(times, tx)], anims: [{ t: m + 8, nodeId: 1, type: 'animation', props: ['transform'], explicitFrom: true }] },
+  };
 };
 
 test('interrupt gate: at 60 Hz a restart is found as a jump and is never left unfollowed', () => {
@@ -88,12 +130,24 @@ test('the golden rule: dense recordings are exact and allow no inconclusive row;
   const { againstGolden: judge, isDenseCadence } = await import('./helpers/golden.mjs');
   // what the golden rule calls dense is what the product calls dense (the same function, at the same boundaries)
   assert.equal(isDenseCadence, isDense);
-  for (const c of [{ median: PRODUCT_MEDIAN, max: PRODUCT_MAX }, { median: PRODUCT_MEDIAN + 1, max: PRODUCT_MAX }, { median: PRODUCT_MEDIAN, max: PRODUCT_MAX + 1 }]) assert.equal(isDenseCadence(c), isDense(c));
+  for (const c of [
+    { median: PRODUCT_MEDIAN, max: PRODUCT_MAX },
+    { median: PRODUCT_MEDIAN + 1, max: PRODUCT_MAX },
+    { median: PRODUCT_MEDIAN, max: PRODUCT_MAX + 1 },
+  ])
+    assert.equal(isDenseCadence(c), isDense(c));
   assert.equal(isDense({ median: 17, max: 34 }), true);
   assert.equal(isDense({ median: 17, max: 35 }), false);
   assert.equal(isDense({ median: 21, max: 30 }), false);
   const finding = { level: 'error', kind: 'jump', id: 'jump:aaaaaaaaaa', element: 'click #go', detail: 'x' };
-  const row = (cadence, id = 'inconclusive:aaaaaaaaaa', element = 'click #go') => ({ level: 'warning', kind: 'inconclusive', id, element, detail: 'x', ...(cadence ? { cadence } : {}) });
+  const row = (cadence, id = 'inconclusive:aaaaaaaaaa', element = 'click #go') => ({
+    level: 'warning',
+    kind: 'inconclusive',
+    id,
+    element,
+    detail: 'x',
+    ...(cadence ? { cadence } : {}),
+  });
   const at = (median, max) => ({ median, max });
   const expected = ['error|jump:aaaaaaaaaa|click #go'];
   const run = (findings) => judge({ findings }, expected, 1);
@@ -120,7 +174,14 @@ test('with MOTION_REQUIRE_DENSE no inconclusive row is tolerated and a run witho
   process.env.MOTION_REQUIRE_DENSE = '1';
   try {
     const strict = await import('./helpers/golden.mjs?require-dense');
-    const sparseRow = { level: 'warning', kind: 'inconclusive', id: 'inconclusive:aaaaaaaaaa', element: 'click #go', detail: 'x', cadence: { median: 40, max: 90 } };
+    const sparseRow = {
+      level: 'warning',
+      kind: 'inconclusive',
+      id: 'inconclusive:aaaaaaaaaa',
+      element: 'click #go',
+      detail: 'x',
+      cadence: { median: 40, max: 90 },
+    };
     assert.equal(strict.REQUIRE_DENSE, true);
     assert.equal(strict.againstGolden({ findings: [sparseRow] }, ['error|jump:aaaaaaaaaa|click #go'], 1).problems.length, 1);
     const report = (cadence) => ({ findings: [], click: { cadence }, elements: [] });

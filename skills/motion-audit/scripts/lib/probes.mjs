@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { CLICK_INTERRUPT_MS, CLICK_LEAD_MS, CLICK_RECORD_MS, CLICK_RESOLVE_RETRIES, CONTACT_SHEET_STEP_MS, PRESS_GUARD_MS, DENY_SELECTOR, DENY_TEXT, NAMED_CONTROL, FRAME_MS, HIT_TEST_POINTS, INTERRUPT_LEAD_MS, INTERRUPT_MIN_MOTION_MS, INTERRUPT_RETRIES, SETTLE_MAX_MS, SETTLE_MIN_MS, SETTLE_QUIET_MS, REDUCED_LOOP_SPINNER_PX, SPARSE_DENSITY, SPARSE_MIN_MOTION_MS, SPARSE_RETRIES, TOGGLE, TOGGLE_MIN_MOTION_MS, TOGGLE_SHARES, VIEWPORT, VISIBLE_PROPS, TOGGLE_QUIET_MS, TOGGLE_SETTLE_MIN_MS, } from './constants.mjs';
 import { auxPage, createPseudoStates, diff, load, longFramesBetween, longWindows, shot, snapshot, toMs, traced, unattributedLimit } from './browser.mjs';
 import { interruptionJumps, markCadence, restartUnfollowed } from './continuity.mjs';
-import { denyReason, describeElement, elementInfo, hitPoint, infiniteAnimations, invisibleContent, proxyOf, readTransition, scrollPass, waitSettled } from './page-scripts.mjs';
+import { denyReason, describeElement, elementInfo, hitPoint, infiniteAnimations, invisibleContent, proxyOf, readTransition, scrollPass, waitSettled, } from './page-scripts.mjs';
 import { reducedMoves, reducedResidue } from './reduced.mjs';
 import { analyzeRecording, animatedMove, median } from './series.mjs';
 import { NO_COVERAGE, coverageOf, isDense, mergeCoverage } from './sightings.mjs';
@@ -13,7 +13,7 @@ const wait = (page, ms) => page.waitForTimeout(ms);
 // Waits until `root` is still (see waitSettled): a slow transition is measured to its end, a fast
 // one costs a few frames.
 const settle = (root, { min = SETTLE_MIN_MS, quiet = SETTLE_QUIET_MS } = {}) => root.evaluate(waitSettled, { minMs: min, quietMs: quiet, capMs: SETTLE_MAX_MS });
-const settlePage = async (page, options) => settle((await page.$('html')), options);
+const _settlePage = async (page, options) => settle((await page.$('html')), options);
 export const denied = (handle) => handle.evaluate(denyReason, DENY);
 // Samples per 60 Hz frame of the longest motion in a recording (Infinity when nothing moves for as
 // long as SPARSE_MIN_MOTION_MS): below SPARSE_DENSITY the curve of the motion is not reliable.
@@ -25,7 +25,7 @@ export const sparsity = (motion) => {
 // break, then denser.
 const undecided = (motion) => motion.flatMap((e) => e.moves).filter((m) => m.easeInTie && m.samples / (m.durationMs / FRAME_MS) < SPARSE_DENSITY).length;
 const needsRetry = (motion) => sparsity(motion) < SPARSE_DENSITY || undecided(motion) > 0;
-const better = (next, cur) => (undecided(next.motion) !== undecided(cur.motion) ? undecided(next.motion) < undecided(cur.motion) : sparsity(next.motion) > sparsity(cur.motion));
+const better = (next, cur) => undecided(next.motion) !== undecided(cur.motion) ? undecided(next.motion) < undecided(cur.motion) : sparsity(next.motion) > sparsity(cur.motion);
 // A real press is released where it was pressed, never after a movement: a pointer that moves while
 // down starts a drag (native or a pointer-event sortable) and drops it somewhere. Before the release the
 // press is cancelled with a pointercancel on the control, as the browser does when it takes a gesture over:
@@ -44,7 +44,10 @@ const releasePress = async (page, target) => {
 const guardPress = (page, on) => page.evaluate((enable) => {
     const events = ['click', 'auxclick', 'dblclick', 'dragstart'];
     if (enable) {
-        window.__maGuard = (e) => { e.stopImmediatePropagation(); e.preventDefault(); };
+        window.__maGuard = (e) => {
+            e.stopImmediatePropagation();
+            e.preventDefault();
+        };
         for (const t of events)
             window.addEventListener(t, window.__maGuard, true);
     }
@@ -65,9 +68,12 @@ export const reachablePoint = async (proxy) => {
     }
     return point;
 };
-const stillTransparent = (h) => h.evaluate((n) => { for (let e = n; e; e = e.parentElement)
-    if (getComputedStyle(e).opacity === '0')
-        return true; return false; });
+const stillTransparent = (h) => h.evaluate((n) => {
+    for (let e = n; e; e = e.parentElement)
+        if (getComputedStyle(e).opacity === '0')
+            return true;
+    return false;
+});
 // Hover, press, hover-leave and keyboard focus of one control. Returns { el } or { skipped: reason }.
 // Observe-only by default: the pointer only hovers; :active and :focus-visible are forced over CDP.
 // With ctx.interact the press is real (mouse down, released in place with the click cancelled, then moved away).
@@ -87,15 +93,26 @@ export const auditElement = async (ctx, original, label, { hoverOnly = false } =
     const rest = transition(await proxy.evaluate(readTransition));
     const el = { label, kind: info.kind, selected: info.selected, transition: rest, moments: {}, long: [], pressMode: real ? 'real' : 'forced', hoverOnly };
     const moment = async (name, before, beforePx, after, afterPx, run) => {
-        el.moments[name] = { changed: diff(before, after), pixels: await ctx.pixels.differ(beforePx, afterPx), rootLabel: run.rec?.elems?.find((x) => x.root)?.label, cadence: frameCadence(run.rec), motion: run.motion, transition: transition(await (name === 'focus' ? ring : proxy).evaluate(readTransition)) };
+        el.moments[name] = {
+            changed: diff(before, after),
+            pixels: await ctx.pixels.differ(beforePx, afterPx),
+            rootLabel: run.rec?.elems?.find((x) => x.root)?.label,
+            cadence: frameCadence(run.rec),
+            motion: run.motion,
+            transition: transition(await (name === 'focus' ? ring : proxy).evaluate(readTransition)),
+        };
         el.long.push(...run.long.map((l) => ({ moment: name, ...l })));
     };
     // The element that shows the focus ring: a visually hidden input shows it on its sibling.
-    const ring = asElement(await original.evaluateHandle((n) => (n.matches('input') && getComputedStyle(n).opacity === '0' ? n.nextElementSibling ?? n : n))) ?? original;
+    const ring = asElement(await original.evaluateHandle((n) => (n.matches('input') && getComputedStyle(n).opacity === '0' ? (n.nextElementSibling ?? n) : n))) ??
+        original;
     if (info.kind !== 'focus-only') {
         const base = await snapshot(proxy, VISIBLE_PROPS);
         const basePx = await shot(page, box);
-        const hoverOnce = () => traced(page, proxy, async () => { await page.mouse.move(point.x, point.y); await settle(proxy); });
+        const hoverOnce = () => traced(page, proxy, async () => {
+            await page.mouse.move(point.x, point.y);
+            await settle(proxy);
+        });
         let hover = await hoverOnce();
         // A machine that renders few frames can sample a motion too coarsely to classify its curve: hover
         // again and keep the densest recording.
@@ -115,7 +132,10 @@ export const auditElement = async (ctx, original, label, { hoverOnly = false } =
             let press;
             if (real) {
                 await guardPress(page, true);
-                press = await traced(page, proxy, async () => { await page.mouse.down(); await settle(proxy); });
+                press = await traced(page, proxy, async () => {
+                    await page.mouse.down();
+                    await settle(proxy);
+                });
                 const pressed = await snapshot(proxy, VISIBLE_PROPS);
                 const pressedPx = await shot(page, box);
                 await releasePress(page, proxy);
@@ -123,7 +143,10 @@ export const auditElement = async (ctx, original, label, { hoverOnly = false } =
             }
             else {
                 let ids;
-                const pressOnce = () => traced(page, proxy, async () => { ids = await pseudo.force(proxy, ['hover', 'active']); await settle(proxy); });
+                const pressOnce = () => traced(page, proxy, async () => {
+                    ids = await pseudo.force(proxy, ['hover', 'active']);
+                    await settle(proxy);
+                });
                 press = await pressOnce();
                 for (let again = 0; again < SPARSE_RETRIES && needsRetry(press.motion); again++) {
                     await pseudo.clear(ids);
@@ -175,19 +198,34 @@ export const auditElement = async (ctx, original, label, { hoverOnly = false } =
     // Ancestors get :focus-within so a ring drawn on a wrapper counts.
     const wrapperHandles = [];
     for (const up of [1, 2])
-        wrapperHandles.push(asElement(await ring.evaluateHandle((n, levels) => { let e = n; for (let i = 0; i < levels && e.parentElement; i++)
-            e = e.parentElement; return e; }, up)));
+        wrapperHandles.push(asElement(await ring.evaluateHandle((n, levels) => {
+            let e = n;
+            for (let i = 0; i < levels && e.parentElement; i++)
+                e = e.parentElement;
+            return e;
+        }, up)));
     const before = await snapshot(ring, VISIBLE_PROPS);
     const wrapperBefore = await Promise.all(wrapperHandles.map((h) => snapshot(h, VISIBLE_PROPS)));
     const beforePx = await shot(page, box);
     let ids;
-    const focus = await traced(page, ring, async () => { ids = await pseudo.force(original, ['focus', 'focus-visible'], { 1: ['focus-within'], 2: ['focus-within'] }); await settle(ring); });
+    const focus = await traced(page, ring, async () => {
+        ids = await pseudo.force(original, ['focus', 'focus-visible'], { 1: ['focus-within'], 2: ['focus-within'] });
+        await settle(ring);
+    });
     const after = await snapshot(ring, VISIBLE_PROPS);
     const wrapperAfter = await Promise.all(wrapperHandles.map((h) => snapshot(h, VISIBLE_PROPS)));
     const afterPx = await shot(page, box);
     const wrapperChanged = wrapperBefore.flatMap((b, i) => diff(b, wrapperAfter[i]).map((p) => `wrapper:${p}`));
     const hiddenUntilHover = hoverOnly && (await stillTransparent(ring));
-    el.moments.focus = { changed: [...diff(before, after), ...wrapperChanged], pixels: await ctx.pixels.differ(beforePx, afterPx), rootLabel: focus.rec?.elems?.find((x) => x.root)?.label, cadence: frameCadence(focus.rec), motion: focus.motion, transition: transition(await ring.evaluate(readTransition)), hiddenUntilHover };
+    el.moments.focus = {
+        changed: [...diff(before, after), ...wrapperChanged],
+        pixels: await ctx.pixels.differ(beforePx, afterPx),
+        rootLabel: focus.rec?.elems?.find((x) => x.root)?.label,
+        cadence: frameCadence(focus.rec),
+        motion: focus.motion,
+        transition: transition(await ring.evaluate(readTransition)),
+        hiddenUntilHover,
+    };
     el.long.push(...focus.long.map((l) => ({ moment: 'focus', ...l })));
     await pseudo.clear(ids);
     return { el };
@@ -214,7 +252,11 @@ export const eligibleToggles = async (page) => {
             skipped.push({ index: i, reason: 'denied' });
             continue;
         }
-        const reach = await h.evaluate((n) => { const r = n.getBoundingClientRect(); const c = getComputedStyle(n); return !n.disabled && c.display !== 'none' && c.visibility !== 'hidden' && r.width > 1 && r.height > 1; });
+        const reach = await h.evaluate((n) => {
+            const r = n.getBoundingClientRect();
+            const c = getComputedStyle(n);
+            return !n.disabled && c.display !== 'none' && c.visibility !== 'hidden' && r.width > 1 && r.height > 1;
+        });
         if (reach)
             eligible.push(i);
         else
@@ -231,11 +273,16 @@ export const probeToggle = async (ctx, index) => {
     const handle = (await page.$$(TOGGLE))[index];
     if (!handle)
         return { label: null };
-    const label = await handle.evaluate((n) => n.tagName.toLowerCase() + (n.id ? `#${n.id}` : '') + ` "${(n.getAttribute('aria-label') || n.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 28)}"`);
+    const label = await handle.evaluate((n) => n.tagName.toLowerCase() +
+        (n.id ? `#${n.id}` : '') +
+        ` "${(n.getAttribute('aria-label') || n.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 28)}"`);
     if (await denied(handle))
         return { label: null };
     let clicks = 0;
-    const click = async () => { await clickToggle(handle); clicks++; };
+    const click = async () => {
+        await clickToggle(handle);
+        clicks++;
+    };
     const run = async (steps) => {
         const hint = await handle.evaluateHandle((n) => document.getElementById(n.getAttribute('aria-controls') || ''));
         await page.evaluate(([h]) => window.__mt.begin('p', null, true, h), [hint]);
@@ -301,7 +348,9 @@ export const probeToggle = async (ctx, index) => {
             await click().catch((e) => ctx.notes.push(`could not restore toggle ${label}: ${e.message.split('\n')[0]}`));
     }
     jumps.sort((x, y) => y.delta - x.delta);
-    const sightings = [...new Map(jumps.map((j) => [`${j.label}|${j.prop}`, { label: j.label, prop: j.prop, dense: sighted && dense, cadence: j.cadence }])).values()];
+    const sightings = [
+        ...new Map(jumps.map((j) => [`${j.label}|${j.prop}`, { label: j.label, prop: j.prop, dense: sighted && dense, cadence: j.cadence }])).values(),
+    ];
     return { label, dur, jumps, sightings, coverage, unsure, cadence, dense: sighted && dense };
 };
 // ---------- --click <selector> ----------
@@ -311,8 +360,10 @@ export const probeToggle = async (ctx, index) => {
 export const jumpSightingsOf = (moved) => moved.flatMap((e) => e.moves.filter((m) => m.jumps.length).map((m) => ({ label: e.label, prop: m.prop, dense: isDense(m.cadence), cadence: m.cadence })));
 // The cadence of the step a click's jump check could not decide, or null: only script-driven motion (the browser
 // says a CSS transition or animation is one, and no teleport) whose step fell in intervals too long to judge.
-export const clickUnsure = (moved) => moved.flatMap((e) => e.moves)
-    .filter((m) => m.unresolved).sort((a, b) => b.cadence.max - a.cadence.max)[0]?.cadence ?? null;
+export const clickUnsure = (moved) => moved
+    .flatMap((e) => e.moves)
+    .filter((m) => m.unresolved)
+    .sort((a, b) => b.cadence.max - a.cadence.max)[0]?.cadence ?? null;
 // Median and longest interval between the frames recorded after the click: how well the recording could follow a value.
 // Median and longest interval (ms) between the frames of a recording from `from` on: how well it could follow a value.
 export const frameCadence = (rec, from = -Infinity) => {
@@ -330,8 +381,10 @@ const pageAttempt = (ctx, selector, interrupt) => {
     // Each attempt reloads the page: a request the last press started and that has not finished is lost with it, and so is a timer that
     // would send one later, so the state the target keeps may differ from the press count. Pending requests are said; timers cannot be seen.
     const pending = new Set();
-    const started = (r) => { if (REQUEST_TYPES.has(r.resourceType()))
-        pending.add(r); };
+    const started = (r) => {
+        if (REQUEST_TYPES.has(r.resourceType()))
+            pending.add(r);
+    };
     const ended = (r) => pending.delete(r);
     page.on('request', started);
     page.on('requestfinished', ended);
@@ -368,7 +421,11 @@ const pageAttempt = (ctx, selector, interrupt) => {
         const loaf = await page.evaluate(() => window.__mt.loaf);
         return { from, loaf, rec: trace ? await page.evaluate(() => window.__mt.end('c')) : null };
     };
-    const release = () => { page.off('request', started); page.off('requestfinished', ended); page.off('requestfailed', ended); };
+    const release = () => {
+        page.off('request', started);
+        page.off('requestfinished', ended);
+        page.off('requestfailed', ended);
+    };
     const press = async () => {
         beforeReload();
         await load(page, url, ctx.loadOptions);
@@ -402,7 +459,9 @@ export const clickMeasurer = (ctx, selector, interrupt, makeAttempt = pageAttemp
         // like it starts after the click, but it never rests.
         const analyze = (t) => {
             const clickT = t.rec.marks[0] ?? Infinity;
-            return analyzeRecording(t.rec, { longFrames: longWindows(t.loaf, t.from, unattributedLimit(page)) }).map((e) => ({ ...e, moves: e.moves.filter((m) => m.firstT >= clickT - 2 * FRAME_MS && (m.settled || m.startT >= clickT - 2 * FRAME_MS)) })).filter((e) => e.moves.length);
+            return analyzeRecording(t.rec, { longFrames: longWindows(t.loaf, t.from, unattributedLimit(page)) })
+                .map((e) => ({ ...e, moves: e.moves.filter((m) => m.firstT >= clickT - 2 * FRAME_MS && (m.settled || m.startT >= clickT - 2 * FRAME_MS)) }))
+                .filter((e) => e.moves.length);
         };
         let traced2 = await attempt(true);
         if (traced2.missing)
@@ -410,7 +469,9 @@ export const clickMeasurer = (ctx, selector, interrupt, makeAttempt = pageAttemp
         let moved = analyze(traced2);
         // A step that only a frame too long to judge keeps from being a jump is recorded again: a machine that
         // drops frames rarely drops the same one every time.
-        for (let again = 0; again < retries && !moved.some((e) => e.moves.some((m) => m.jumps.length)) && moved.some((e) => e.moves.some((m) => m.unresolved)); again++) {
+        for (let again = 0; again < retries &&
+            !moved.some((e) => e.moves.some((m) => m.jumps.length)) &&
+            moved.some((e) => e.moves.some((m) => m.unresolved)); again++) {
             const next = await attempt(true);
             if (next.missing)
                 break;
@@ -418,7 +479,13 @@ export const clickMeasurer = (ctx, selector, interrupt, makeAttempt = pageAttemp
             moved = analyze(traced2);
         }
         const rec = traced2.rec;
-        const interruptJumps = interrupt && rec.marks.length > 1 ? interruptionJumps(rec, rec.marks[1], { durationMs: CLICK_INTERRUPT_MS * 2, small: true, longFrames: longWindows(traced2.loaf, traced2.from, unattributedLimit(page)) }) : [];
+        const interruptJumps = interrupt && rec.marks.length > 1
+            ? interruptionJumps(rec, rec.marks[1], {
+                durationMs: CLICK_INTERRUPT_MS * 2,
+                small: true,
+                longFrames: longWindows(traced2.loaf, traced2.from, unattributedLimit(page)),
+            })
+            : [];
         return {
             moved,
             long: longFramesBetween(quiet.loaf, quiet.from, Infinity, unattributedLimit(page)),
@@ -434,7 +501,10 @@ export const clickMeasurer = (ctx, selector, interrupt, makeAttempt = pageAttemp
             interrupt: interruptJumps,
             // The second click could not be judged (a restart the frames cannot follow), and how clear a sighting was.
             interruptUnsure: interrupt && rec.marks.length > 1 && !interruptJumps.length ? restartUnfollowed(rec, rec.marks[1]) : null,
-            interruptSightings: interruptJumps.map((j) => { const around = rec.marks.length > 1 ? markCadence(rec, rec.marks[1]) : null; return { label: j.label, prop: j.prop, dense: isDense(around), cadence: around }; }),
+            interruptSightings: interruptJumps.map((j) => {
+                const around = rec.marks.length > 1 ? markCadence(rec, rec.marks[1]) : null;
+                return { label: j.label, prop: j.prop, dense: isDense(around), cadence: around };
+            }),
             mounted: rec.mounted,
         };
     };
@@ -530,11 +600,16 @@ export const contactSheet = async (ctx, selector, out) => {
     const clip = { x: Math.max(0, box.x - 16), y: Math.max(0, box.y - 16), width: box.width + 32, height: box.height + 32 };
     const shots = [];
     const t0 = Date.now();
-    const take = async (tag) => { const data = (await page.screenshot({ clip })).toString('base64'); shots.push({ data, at: Date.now() - t0, tag }); };
-    const burst = async (n, tag) => { for (let i = 0; i < n; i++) {
-        await wait(page, CONTACT_SHEET_STEP_MS);
-        await take(i === 0 ? tag : '');
-    } };
+    const take = async (tag) => {
+        const data = (await page.screenshot({ clip })).toString('base64');
+        shots.push({ data, at: Date.now() - t0, tag });
+    };
+    const burst = async (n, tag) => {
+        for (let i = 0; i < n; i++) {
+            await wait(page, CONTACT_SHEET_STEP_MS);
+            await take(i === 0 ? tag : '');
+        }
+    };
     await take('rest');
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await burst(8, 'hover');

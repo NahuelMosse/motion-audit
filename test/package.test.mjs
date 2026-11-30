@@ -24,8 +24,15 @@ test('the Playwright peer range starts at the minimum the code enforces (1.59: a
 });
 
 test('every test file is in exactly one of test:unit and test:browser, so no CI job silently drops it', () => {
-  const files = readdirSync(join(ROOT, 'test')).filter((f) => f.endsWith('.test.mjs')).map((f) => `test/${f}`).sort();
-  const listed = (script) => pkg.scripts[script].split(' ').filter((x) => x.endsWith('.test.mjs')).sort();
+  const files = readdirSync(join(ROOT, 'test'))
+    .filter((f) => f.endsWith('.test.mjs'))
+    .map((f) => `test/${f}`)
+    .sort();
+  const listed = (script) =>
+    pkg.scripts[script]
+      .split(' ')
+      .filter((x) => x.endsWith('.test.mjs'))
+      .sort();
   assert.deepEqual([...listed('test:unit'), ...listed('test:browser')].sort(), files);
 });
 
@@ -43,10 +50,33 @@ test('the workflow uses current checkout and setup-node majors', () => {
 // A stray file at the root (a mis-quoted shell command can create one) must not be committed.
 test('the tracked files at the repository root are all on the list of expected ones', (t) => {
   let tracked;
-  try { tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter(Boolean); } catch { t.skip('not a git checkout (git ls-files failed): there are no tracked files to list'); return; }
+  try {
+    tracked = execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+      .split('\n')
+      .filter(Boolean);
+  } catch {
+    t.skip('not a git checkout (git ls-files failed): there are no tracked files to list');
+    return;
+  }
   const root = tracked.filter((f) => !f.includes('/')).sort();
-  const allowed = ['.gitattributes', '.gitignore', 'CHANGELOG.md', 'LICENSE', 'README.md', 'SECURITY.md', 'package-lock.json', 'package.json', 'tsconfig.build.json', 'tsconfig.json'];
-  assert.deepEqual(root.filter((f) => !allowed.includes(f)), [], 'a file at the root that is not on the list');
+  const allowed = [
+    '.gitattributes',
+    'biome.json',
+    '.gitignore',
+    'CHANGELOG.md',
+    'LICENSE',
+    'README.md',
+    'SECURITY.md',
+    'package-lock.json',
+    'package.json',
+    'tsconfig.build.json',
+    'tsconfig.json',
+  ];
+  assert.deepEqual(
+    root.filter((f) => !allowed.includes(f)),
+    [],
+    'a file at the root that is not on the list',
+  );
 });
 
 // A copy of the skill directory alone (npx skills add) must still carry the license.
@@ -57,15 +87,25 @@ test('the skill directory carries the same LICENSE as the repository', () => {
 const json = (...p) => JSON.parse(readFileSync(join(ROOT, ...p), 'utf8'));
 const SKILL = join(ROOT, 'skills', 'motion-audit');
 const made = [];
-const tempDir = () => { const dir = mkdtempSync(join(tmpdir(), 'ma-pkg-')); made.push(dir); return dir; };
-after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); removeScratch(); });
+const tempDir = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ma-pkg-'));
+  made.push(dir);
+  return dir;
+};
+after(() => {
+  for (const dir of made) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  removeScratch();
+});
 
 test('package.json is publishable, points inside the skill directory and matches the plugin manifest', () => {
   assert.equal(pkg.name, 'motion-audit');
   assert.equal(pkg.private, undefined);
   assert.equal(pkg.version, json('.claude-plugin', 'plugin.json').version);
   assert.deepEqual(pkg.bin, { 'motion-audit': 'skills/motion-audit/scripts/motion-audit.mjs' });
-  assert.deepEqual(pkg.exports, { '.': { types: './types/index.d.mts', default: './skills/motion-audit/scripts/lib/index.mjs' }, './package.json': './package.json' });
+  assert.deepEqual(pkg.exports, {
+    '.': { types: './types/index.d.mts', default: './skills/motion-audit/scripts/lib/index.mjs' },
+    './package.json': './package.json',
+  });
   assert.equal(pkg.types, pkg.exports['.'].types);
   assert.deepEqual(pkg.publishConfig, { access: 'public', provenance: true });
   assert.equal(pkg.dependencies, undefined, 'zero runtime dependencies');
@@ -83,7 +123,10 @@ test('the tarball holds exactly the expected files, and no fixture', async () =>
   assert.ok(!files.some((f) => f.includes('fixtures') || f.startsWith('test/')));
 });
 
-const sourceFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? sourceFiles(join(dir, e.name)) : e.name.endsWith('.mjs') ? [join(dir, e.name)] : []);
+const sourceFiles = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? sourceFiles(join(dir, e.name)) : e.name.endsWith('.mjs') ? [join(dir, e.name)] : [],
+  );
 
 test('the skill directory alone is self-contained: it runs and every import stays inside it', async () => {
   const parent = tempDir();
@@ -99,7 +142,9 @@ test('the skill directory alone is self-contained: it runs and every import stay
   let checked = 0;
   for (const file of files) {
     const text = readFileSync(file, 'utf8');
-    for (const m of text.matchAll(/^\s*(?:import|export)\b[^'"\n]*?\bfrom\s+(['"])([^'"\n]+)\1|^\s*import\s+(['"])([^'"\n]+)\3|\bimport\(\s*(['"])([^'"\n]+)\5/gm)) {
+    for (const m of text.matchAll(
+      /^\s*(?:import|export)\b[^'"\n]*?\bfrom\s+(['"])([^'"\n]+)\1|^\s*import\s+(['"])([^'"\n]+)\3|\bimport\(\s*(['"])([^'"\n]+)\5/gm,
+    )) {
       const spec = m[2] ?? m[4] ?? m[6];
       checked++;
       if (spec.startsWith('node:')) continue;

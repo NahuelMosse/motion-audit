@@ -33,14 +33,25 @@ test('httpWall reads the answer of an external page and leaves local ones and si
   assert.match(await httpWall('https://example.com', { fetch: answer(403, 'Access denied') }), /^status 403/);
   assert.equal(await httpWall('https://example.com', { fetch: answer(200, page('<h1>Orders</h1>')) }), null);
   assert.equal(await httpWall('http://localhost:3000', { fetch: answer(403, 'x') }), null);
-  assert.equal(await httpWall('https://example.com', { fetch: async () => { throw new Error('offline'); } }), null);
+  assert.equal(
+    await httpWall('https://example.com', {
+      fetch: async () => {
+        throw new Error('offline');
+      },
+    }),
+    null,
+  );
 });
 
 const quiet = async (run) => {
   const errors = [];
   const original = console.error;
   console.error = (...a) => errors.push(a.join(' '));
-  try { return { code: await run(), errors }; } finally { console.error = original; }
+  try {
+    return { code: await run(), errors };
+  } finally {
+    console.error = original;
+  }
 };
 
 test('the CLI exits 2 on a bot wall without auditing it, and says which page and why', async () => {
@@ -57,7 +68,8 @@ test('the CLI takes the URL from APP_URL when none is given', async () => {
     assert.equal(code, 2);
     assert.match(errors.join('\n'), /https:\/\/example\.com\/from-env answered a bot wall/);
   } finally {
-    if (before === undefined) delete process.env.APP_URL; else process.env.APP_URL = before;
+    if (before === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = before;
   }
 });
 

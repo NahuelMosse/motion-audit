@@ -30,7 +30,11 @@ after(async () => {
 const withPage = async (fn) => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const page = await context.newPage();
-  try { return await fn(page); } finally { await context.close(); }
+  try {
+    return await fn(page);
+  } finally {
+    await context.close();
+  }
 };
 const calls = () => srv.stats.requests.filter((r) => r.includes('/api/'));
 const count = (name) => calls().filter((c) => c.endsWith(`/api/${name}`)).length;
@@ -137,7 +141,11 @@ test('--interact never follows a link: no GET reaches the server, a fragment lin
     await page.goto(`${srv.url}/link-nav.html`);
     srv.stats.requests.length = 0;
     const report = await audit(page, { url: `${srv.url}/link-nav.html`, interact: true });
-    assert.deepEqual(srv.stats.requests.filter((r) => r !== 'GET /link-nav.html' && r.startsWith('GET ') && !/\.(css|js|ico)$/.test(r)), [], 'a request left the page');
+    assert.deepEqual(
+      srv.stats.requests.filter((r) => r !== 'GET /link-nav.html' && r.startsWith('GET ') && !/\.(css|js|ico)$/.test(r)),
+      [],
+      'a request left the page',
+    );
     assert.ok(!srv.stats.requests.some((r) => /notifications|inbox/.test(r)));
     assert.equal(page.url(), `${srv.url}/link-nav.html`);
     assert.equal(report.notes.filter((n) => /navigated/.test(n)).length, 0, report.notes.join(' | '));
@@ -185,7 +193,10 @@ test('a control that navigates on mousedown stops the audit with a note, not as 
   const report = await audit(`${srv.url}/nav-mousedown.html`, { interact: true });
   assert.equal(report.coverage.errored, 0);
   assert.equal(report.coverage.skipped.error, undefined);
-  assert.ok(report.notes.some((n) => /navigated to .*shadcn\.html/.test(n)), report.notes.join(' | '));
+  assert.ok(
+    report.notes.some((n) => /navigated to .*shadcn\.html/.test(n)),
+    report.notes.join(' | '),
+  );
   assert.ok(report.coverage.skipped['page navigated during the audit']?.count >= 1);
 });
 
@@ -195,7 +206,8 @@ test('the default mode dispatches no focus, key, press or click event; only hove
     srv.stats.requests.length = 0;
     const report = await audit(page, { url: `${srv.url}/side-effects.html` });
     assert.equal(report.mode, 'observe-only');
-    for (const type of ['focus', 'focusin', 'blur', 'keydown', 'keyup', 'keypress', 'pointerdown', 'mousedown', 'click', 'input', 'change', 'document-keydown']) assert.equal(count(type), 0, `${type} handlers ran`);
+    for (const type of ['focus', 'focusin', 'blur', 'keydown', 'keyup', 'keypress', 'pointerdown', 'mousedown', 'click', 'input', 'change', 'document-keydown'])
+      assert.equal(count(type), 0, `${type} handlers ran`);
     // Hover and scroll are real input: these are expected and documented.
     assert.ok(count('hover-mouseenter') > 0 && count('hover-mouseover') > 0 && count('hover-pointerenter') > 0, 'hover handlers ran');
     assert.ok(count('impression') > 0, 'the scroll-bound observer ran');

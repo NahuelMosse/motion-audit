@@ -3,9 +3,17 @@
 import { REDUCED_SCALE_DELTA, REDUCED_TRANSLATE_PX } from './constants.mjs';
 import { round } from './series.mjs';
 
-const numbers = (s: unknown) => String(s ?? '').match(/-?\d*\.?\d+(?:e-?\d+)?/gi)?.map(Number) ?? [];
+const numbers = (s: unknown) =>
+  String(s ?? '')
+    .match(/-?\d*\.?\d+(?:e-?\d+)?/gi)
+    ?.map(Number) ?? [];
 
-export interface TransformSnapshot { transform?: string; translate?: string; scale?: string; rotate?: string }
+export interface TransformSnapshot {
+  transform?: string;
+  translate?: string;
+  scale?: string;
+  rotate?: string;
+}
 
 /**
  * { tx, ty, sx, sy, rot } from the computed `transform`, `translate`, `scale` and `rotate` values.
@@ -20,13 +28,27 @@ export const transformState = (snap: TransformSnapshot) => {
     const [a, b, c, d, tx, ty] = m[1] ? [v[0], v[1], v[4], v[5], v[12], v[13]] : v;
     Object.assign(state, { tx, ty, sx: Math.hypot(a, b), sy: Math.hypot(c, d), rot: (Math.atan2(b, a) * 180) / Math.PI });
   }
-  if (snap.translate && snap.translate !== 'none') { const [x = 0, y = 0] = numbers(snap.translate); state.tx += x; state.ty += y; }
-  if (snap.scale && snap.scale !== 'none') { const [x = 1, y = x] = numbers(snap.scale); state.sx *= x; state.sy *= y; }
+  if (snap.translate && snap.translate !== 'none') {
+    const [x = 0, y = 0] = numbers(snap.translate);
+    state.tx += x;
+    state.ty += y;
+  }
+  if (snap.scale && snap.scale !== 'none') {
+    const [x = 1, y = x] = numbers(snap.scale);
+    state.sx *= x;
+    state.sy *= y;
+  }
   if (snap.rotate && snap.rotate !== 'none') state.rot += numbers(snap.rotate)[0] ?? 0;
   return state;
 };
 
-interface TransformState { tx: number; ty: number; sx: number; sy: number; rot: number }
+interface TransformState {
+  tx: number;
+  ty: number;
+  sx: number;
+  sy: number;
+  rot: number;
+}
 
 const describeDelta = (a: TransformState, b: TransformState, { translate, scale, rotate }: { translate: number; scale: number; rotate: number }) => {
   const parts: string[] = [];
@@ -45,7 +67,8 @@ const describeDelta = (a: TransformState, b: TransformState, { translate, scale,
  * @param pressed computed styles while pressed
  * @returns empty when nothing moves more than that
  */
-export const reducedMoves = (rest: TransformSnapshot, pressed: TransformSnapshot) => describeDelta(transformState(rest), transformState(pressed), { translate: REDUCED_TRANSLATE_PX, scale: REDUCED_SCALE_DELTA, rotate: 1 });
+export const reducedMoves = (rest: TransformSnapshot, pressed: TransformSnapshot) =>
+  describeDelta(transformState(rest), transformState(pressed), { translate: REDUCED_TRANSLATE_PX, scale: REDUCED_SCALE_DELTA, rotate: 1 });
 
 /**
  * Any transform left after release.
@@ -53,4 +76,5 @@ export const reducedMoves = (rest: TransformSnapshot, pressed: TransformSnapshot
  * @param released computed styles after the release
  * @returns empty when nothing is left
  */
-export const reducedResidue = (rest: TransformSnapshot, released: TransformSnapshot) => describeDelta(transformState(rest), transformState(released), { translate: 0.5, scale: 0.01, rotate: 0.5 });
+export const reducedResidue = (rest: TransformSnapshot, released: TransformSnapshot) =>
+  describeDelta(transformState(rest), transformState(released), { translate: 0.5, scale: 0.01, rotate: 0.5 });

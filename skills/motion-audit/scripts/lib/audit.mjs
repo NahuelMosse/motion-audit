@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { CONFIRM_MAJORITY, CONFIRM_RUNS, DEFAULT_MAX_ELEMENTS, FRAME_NOISE_FACTOR, INTERACTIVE, LONG_FRAME_MS, MIN_PLAYWRIGHT, MAX_TOGGLES, NOISY_UNATTRIBUTED_MS, ENV_NOISE_MIN_ELEMENTS, RECOUNT_AFTER_MS, SCHEMA_VERSION, SCROLL_STEP_MS, SCROLL_STEP_PX, SCROLL_TAIL_MS, TOGGLE, VIEWPORT, } from './constants.mjs';
 import { UsageError } from './args.mjs';
-import { AuditError, TRACER_CONFIG, createPixelComparer, calibrateFrames, idleFrameNoise, createPseudoStates, describeLong, load, longFramesBetween, sameLocation, setUnattributedLimit, unattributedLimit } from './browser.mjs';
+import { AuditError, TRACER_CONFIG, createPixelComparer, calibrateFrames, idleFrameNoise, createPseudoStates, describeLong, load, longFramesBetween, sameLocation, setUnattributedLimit, unattributedLimit, } from './browser.mjs';
 import { baselineIds, readReport } from './compare.mjs';
 import { finalize, loadConfig, validateConfig } from './config.mjs';
 import { inconsistencies, judgeElement } from './judge.mjs';
@@ -129,13 +129,17 @@ export const audit = async (pageOrUrl, o = {}) => {
         const add = (kind, element, detail, key) => raw.push({ kind, element, detail, key });
         const coverage = { candidates: 0, audited: 0, errored: 0, skipped: {}, max, toggles: { candidates: 0, probed: 0, skipped: {} } };
         const skip = (reason, example) => {
-            const s = (coverage.skipped[reason] ??= { count: 0, examples: [] });
+            coverage.skipped[reason] ??= { count: 0, examples: [] };
+            const s = coverage.skipped[reason];
             s.count++;
             if (example && s.examples.length < MAX_SKIP_EXAMPLES)
                 s.examples.push(example);
         };
         // Scroll the page end to end: entrances, long frames, content that stays invisible.
-        const scrollOnce = async () => { const r = await page.evaluate(scrollPass, SCROLL_OPTIONS); return { ...r, long: longFramesBetween(r.loaf, 0, Infinity, unattributedLimit(page)) }; };
+        const scrollOnce = async () => {
+            const r = await page.evaluate(scrollPass, SCROLL_OPTIONS);
+            return { ...r, long: longFramesBetween(r.loaf, 0, Infinity, unattributedLimit(page)) };
+        };
         let scroll = await scrollOnce();
         if (scroll.long.length) {
             const later = [];
@@ -147,14 +151,16 @@ export const audit = async (pageOrUrl, o = {}) => {
         const hiddenNormally = new Set(await page.evaluate(invisibleContent));
         // Controls.
         const controlsLoad = await load(page, url, loadOptions);
-        const findHandles = async () => (o.only?.length ? (await Promise.all(o.only.map(async (s) => {
-            try {
-                return await page.$$(s);
-            }
-            catch (e) {
-                throw new UsageError(`--only "${s}" is not a valid selector: ${e.message.split('\n')[0]}`);
-            }
-        }))).flat() : page.$$(INTERACTIVE));
+        const findHandles = async () => o.only?.length
+            ? (await Promise.all(o.only.map(async (s) => {
+                try {
+                    return await page.$$(s);
+                }
+                catch (e) {
+                    throw new UsageError(`--only "${s}" is not a valid selector: ${e.message.split('\n')[0]}`);
+                }
+            }))).flat()
+            : page.$$(INTERACTIVE);
         const handles = await findHandles();
         coverage.candidates = handles.length;
         const elements = [];
@@ -257,7 +263,10 @@ export const audit = async (pageOrUrl, o = {}) => {
                 coverage.toggles.probed++;
                 toggles.push(r);
                 if (r.jumps.length) {
-                    const top = [...new Map(r.jumps.map((j) => [j.label, j])).values()].slice(0, 3).map((j) => `${j.label} ${j.prop} ${j.from} -> ${j.to} in one frame (${j.direction}, ${j.delta})`).join('; ');
+                    const top = [...new Map(r.jumps.map((j) => [j.label, j])).values()]
+                        .slice(0, 3)
+                        .map((j) => `${j.label} ${j.prop} ${j.from} -> ${j.to} in one frame (${j.direction}, ${j.delta})`)
+                        .join('; ');
                     add('not-interruptible', r.label, `reversed part-way through its ${r.dur} ms motion the animation restarts instead of continuing: ${top}`, 'toggle');
                 }
                 const undecided = toggleRow(r);
@@ -272,7 +281,7 @@ export const audit = async (pageOrUrl, o = {}) => {
                 coverage.toggles.skipped[`beyond ${MAX_TOGGLES} toggles`] = eligible.length - MAX_TOGGLES;
         }
         else
-            coverage.toggles.skipped['observe-only (use --interact)'] = (coverage.toggles.candidates = (await page.$$(TOGGLE)).length);
+            coverage.toggles.skipped['observe-only (use --interact)'] = coverage.toggles.candidates = (await page.$$(TOGGLE)).length;
         // --click <selector>
         let click = null;
         if (o.click) {
@@ -292,16 +301,32 @@ export const audit = async (pageOrUrl, o = {}) => {
                     r = { ...r, [name === 'jump' ? 'jumps' : name]: [] };
                 // Back to the state the target started in when the presses ended odd (a retry is one press).
                 const restored = await measure.restore();
-                click = { selector: o.click, moved: r.moved.length, mounted: r.mounted, cadence: r.cadence, long: r.long, interrupt: r.interrupt, presses: measure.presses(), remeasures: later.length, restored };
+                click = {
+                    selector: o.click,
+                    moved: r.moved.length,
+                    mounted: r.mounted,
+                    cadence: r.cadence,
+                    long: r.long,
+                    interrupt: r.interrupt,
+                    presses: measure.presses(),
+                    remeasures: later.length,
+                    restored,
+                };
                 raw.push(...undecidedRows);
                 if (r.jumps.length)
-                    add('jump', label, `${r.jumps.slice(0, 4).map((j) => `${j.label} ${j.prop} jumps ${j.size} at ${j.atMs} ms`).join('; ')}${r.jumps.length > 4 ? ` (+${r.jumps.length - 4} more)` : ''}`, 'click');
+                    add('jump', label, `${r.jumps
+                        .slice(0, 4)
+                        .map((j) => `${j.label} ${j.prop} jumps ${j.size} at ${j.atMs} ms`)
+                        .join('; ')}${r.jumps.length > 4 ? ` (+${r.jumps.length - 4} more)` : ''}`, 'click');
                 for (const l of r.layout)
                     add('layout-animated', label, `${l.label} animates its ${l.prop === 'layoutWidth' ? 'width' : 'height'} over ${l.durationMs} ms`, `${l.label} ${l.prop}`);
                 if (r.long.length)
                     add('long-frame', label, `during the transition: ${describeLongFrames(r.long)}`, 'click');
                 if (r.interrupt.length)
-                    add('interrupt-jump', label, `second click: ${r.interrupt.slice(0, 4).map((j) => `${j.label} ${j.prop}`).join(', ')} jump`, 'click');
+                    add('interrupt-jump', label, `second click: ${r.interrupt
+                        .slice(0, 4)
+                        .map((j) => `${j.label} ${j.prop}`)
+                        .join(', ')} jump`, 'click');
             }
         }
         const sheets = [];
@@ -346,7 +371,15 @@ export const audit = async (pageOrUrl, o = {}) => {
         const anyMotion = elements.some((e) => Object.values(e.moments).some((d) => d?.motion.some((m) => m.moves.some((x) => x.prop !== 'opacity'))));
         const unreadable = Math.max(css.unreadable, reducedRule.unreadable);
         if (anyMotion && !reducedRule.found) {
-            raw.push({ kind: 'reduced-motion-missing', element: 'stylesheets', key: 'rules', level: unreadable ? 'info' : undefined, detail: unreadable ? `unknown: ${unreadable} stylesheet(s) could not be read (cross-origin or file://), so a reduced-motion rule may exist there` : 'elements move but no stylesheet has a prefers-reduced-motion rule (JS-driven handling is not seen here)' });
+            raw.push({
+                kind: 'reduced-motion-missing',
+                element: 'stylesheets',
+                key: 'rules',
+                level: unreadable ? 'info' : undefined,
+                detail: unreadable
+                    ? `unknown: ${unreadable} stylesheet(s) could not be read (cross-origin or file://), so a reduced-motion rule may exist there`
+                    : 'elements move but no stylesheet has a prefers-reduced-motion rule (JS-driven handling is not seen here)',
+            });
         }
         const done = finalize(raw, config, { devServer: devServer.length > 0 });
         coverage.inconclusive = done.findings.filter((f) => f.kind === 'inconclusive').length;
@@ -363,7 +396,19 @@ export const audit = async (pageOrUrl, o = {}) => {
             cssUnreadable: unreadable,
             coverage,
             notes,
-            elements: elements.map(({ label, kind, transition, moments, interrupt, reduced: red, pressMode, hoverOnly }) => ({ label, kind, pressMode, hoverOnly, transition, moments: Object.fromEntries(Object.entries(moments).map(([k, d]) => [k, { changed: d.changed, pixels: d.pixels, transition: d.transition, cadence: d.cadence, motion: d.motion }])), interrupt, reduced: red })),
+            elements: elements.map(({ label, kind, transition, moments, interrupt, reduced: red, pressMode, hoverOnly }) => ({
+                label,
+                kind,
+                pressMode,
+                hoverOnly,
+                transition,
+                moments: Object.fromEntries(Object.entries(moments).map(([k, d]) => [
+                    k,
+                    { changed: d.changed, pixels: d.pixels, transition: d.transition, cadence: d.cadence, motion: d.motion },
+                ])),
+                interrupt,
+                reduced: red,
+            })),
             sections: scroll.sections,
             toggles,
             click,

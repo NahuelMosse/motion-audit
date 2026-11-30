@@ -13,7 +13,10 @@ const scratch = mkdtempSync(join(tmpdir(), 'ma-redirect-'));
 before(async () => {
   srv = await serve(FIXTURES, {
     hooks: {
-      '/to-shadcn': (req, res) => { res.writeHead(302, { location: '/shadcn.html' }); res.end(); },
+      '/to-shadcn': (_req, res) => {
+        res.writeHead(302, { location: '/shadcn.html' });
+        res.end();
+      },
     },
   });
 });
@@ -58,5 +61,8 @@ test('a URL with a hash is the same page: no redirect', async () => {
   const r = await run('/shadcn.html#docs');
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.report.coverage.audited, 3);
-  assert.deepEqual(r.report.notes.filter((n) => /redirect/.test(n)), []);
+  assert.deepEqual(
+    r.report.notes.filter((n) => /redirect/.test(n)),
+    [],
+  );
 });

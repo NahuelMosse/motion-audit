@@ -26,7 +26,8 @@ export const runMatrix = async ({ runs = 3, filter = '', log = console.log } = {
         const sig = got ? got.findings.join(',') : `no-report:${r.stderr.slice(0, 80)}`;
         const stuck = got?.problems ?? [];
         for (const p of stuck) log(`  ${p}`);
-        const matchesGolden = Boolean(got) && JSON.stringify(got.findings) === JSON.stringify(golden[entry.name].findings) && r.code === got.exit && !stuck.length;
+        const matchesGolden =
+          Boolean(got) && JSON.stringify(got.findings) === JSON.stringify(golden[entry.name].findings) && r.code === got.exit && !stuck.length;
         seen.push({ code: r.code, sig, seconds, matchesGolden, kinds: r.report ? kindsOf(r.report) : [] });
       }
       const stable = seen.every((s) => s.sig === seen[0].sig && s.code === seen[0].code);
@@ -39,7 +40,9 @@ export const runMatrix = async ({ runs = 3, filter = '', log = console.log } = {
           log(`  differs from run 1: +[${[...now].filter((x) => !base.has(x)).join(' ')}] -[${[...base].filter((x) => !now.has(x)).join(' ')}]`);
         }
       }
-      log(`${stable ? (allGolden ? 'STABLE' : 'GOLDEN') : 'FLAKY '} ${entry.name} exit=${seen.map((s) => s.code).join('/')} t=${seen.map((s) => `${s.seconds}s`).join('/')} kinds=${seen[0].kinds.join(', ') || '-'}${allGolden ? '' : ' (differs from the golden file)'}`);
+      log(
+        `${stable ? (allGolden ? 'STABLE' : 'GOLDEN') : 'FLAKY '} ${entry.name} exit=${seen.map((s) => s.code).join('/')} t=${seen.map((s) => `${s.seconds}s`).join('/')} kinds=${seen[0].kinds.join(', ') || '-'}${allGolden ? '' : ' (differs from the golden file)'}`,
+      );
     }
   } finally {
     await srv.close();

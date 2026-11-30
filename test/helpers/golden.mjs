@@ -18,7 +18,11 @@ import { ROOT } from './cli.mjs';
 export { DENSE_MAX_MS, DENSE_MEDIAN_MS };
 export const GOLDEN_PATH = join(ROOT, 'test', 'expected-findings.json');
 export const REQUIRE_DENSE = Boolean(process.env.MOTION_REQUIRE_DENSE);
-export const signature = (report) => report.findings.filter((f) => f.kind !== 'inconclusive').map((f) => `${f.level}|${f.id}|${f.element}`).sort();
+export const signature = (report) =>
+  report.findings
+    .filter((f) => f.kind !== 'inconclusive')
+    .map((f) => `${f.level}|${f.id}|${f.element}`)
+    .sort();
 
 // The product's own test of a dense cadence, not a copy of it.
 export const isDenseCadence = isDense;
@@ -29,15 +33,27 @@ export const reportCadences = (report) => [
   ...(report.elements ?? []).flatMap((e) => Object.values(e.moments).flatMap((m) => m.motion.flatMap((x) => x.moves.map((mv) => mv.cadence)))),
 ];
 // A report is dense when it recorded something and every recording of it was dense.
-export const reportDense = (report) => { const cs = reportCadences(report); return cs.length > 0 && cs.every(isDenseCadence); };
+export const reportDense = (report) => {
+  const cs = reportCadences(report);
+  return cs.length > 0 && cs.every(isDenseCadence);
+};
 
 // How many recordings of this process were dense (so a run where none was cannot pass for "exact").
 const tally = { reports: 0, dense: 0 };
-export const noteRecording = (report) => { tally.reports++; if (reportDense(report)) tally.dense++; };
+export const noteRecording = (report) => {
+  tally.reports++;
+  if (reportDense(report)) tally.dense++;
+};
 export const densityTally = () => ({ ...tally });
-export const requireSomeDense = () => (REQUIRE_DENSE && tally.reports > 0 && tally.dense === 0 ? [`MOTION_REQUIRE_DENSE is set and none of the ${tally.reports} recordings was dense: this runner is too slow for exact goldens`] : []);
+export const requireSomeDense = () =>
+  REQUIRE_DENSE && tally.reports > 0 && tally.dense === 0
+    ? [`MOTION_REQUIRE_DENSE is set and none of the ${tally.reports} recordings was dense: this runner is too slow for exact goldens`]
+    : [];
 
-const parts = (sig) => { const [level, id, ...element] = sig.split('|'); return { level, kind: id.split(':')[0], hash: id.split(':')[1], element: element.join('|') }; };
+const parts = (sig) => {
+  const [level, id, ...element] = sig.split('|');
+  return { level, kind: id.split(':')[0], hash: id.split(':')[1], element: element.join('|') };
+};
 
 // Compares a report with its golden entry. Returns { findings, exit, standIns, extras, problems }: `findings` is what remains
 // once inconclusive rows standing in for an expected finding are replaced by it and extras are set aside; `problems` lists

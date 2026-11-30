@@ -14,7 +14,10 @@ before(async () => {
   srv = await serve(FIXTURES, {
     hooks: {
       '/account.html': (req, res) => {
-        if (!/session=1/.test(req.headers.cookie ?? '')) { res.writeHead(302, { location: '/login' }); return res.end(); }
+        if (!/session=1/.test(req.headers.cookie ?? '')) {
+          res.writeHead(302, { location: '/login' });
+          return res.end();
+        }
         res.writeHead(200, { 'content-type': 'text/html' });
         res.end(readFileSync(join(FIXTURES, 'account.html')));
       },
@@ -91,7 +94,13 @@ test('a redirect to a login page exits 2 and explains it; a storage state gets t
   assert.equal(bare.code, 2);
   assert.match(bare.stderr, /redirected to .*\/login.*--storage-state/);
   const state = join(scratch, 'state.json');
-  writeFileSync(state, JSON.stringify({ cookies: [{ name: 'session', value: '1', domain: '127.0.0.1', path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' }], origins: [] }));
+  writeFileSync(
+    state,
+    JSON.stringify({
+      cookies: [{ name: 'session', value: '1', domain: '127.0.0.1', path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' }],
+      origins: [],
+    }),
+  );
   const authed = await run('account.html', '--storage-state', state);
   assert.equal(authed.report.coverage.audited, 1);
   assert.equal(authed.report.finalUrl, `${srv.url}/account.html`);
@@ -114,8 +123,14 @@ test('a config suppresses a finding with its reason, and an ignore without a rea
   writeFileSync(config, JSON.stringify({ ignore: [{ id: target.id, reason: 'design system uses transition-all' }] }));
   assert.match(target.id, /^transition-all:/);
   const r = await run('shadcn.html', '--config', config);
-  assert.equal(r.report.findings.some((f) => f.id === target.id), false);
-  assert.deepEqual(r.report.suppressed.map((s) => [s.id, s.reason]), [[target.id, 'design system uses transition-all']]);
+  assert.equal(
+    r.report.findings.some((f) => f.id === target.id),
+    false,
+  );
+  assert.deepEqual(
+    r.report.suppressed.map((s) => [s.id, s.reason]),
+    [[target.id, 'design system uses transition-all']],
+  );
   const bad = join(scratch, 'bad.json');
   writeFileSync(bad, JSON.stringify({ ignore: [{ id: target.id }] }));
   const rejected = await run('shadcn.html', '--config', bad);
