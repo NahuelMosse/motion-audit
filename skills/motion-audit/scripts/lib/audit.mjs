@@ -15,13 +15,15 @@ import { loadPlaywright } from './playwright.mjs';
 import { auditElement, clickMeasurer, contactSheet, eligibleToggles, probeToggle, reducedPass } from './probes.mjs';
 const SCROLL_OPTIONS = { step: SCROLL_STEP_PX, stepMs: SCROLL_STEP_MS, tail: SCROLL_TAIL_MS, maxScrollers: 5 };
 const MAX_SKIP_EXAMPLES = 3;
-// Flaky aspects of a measurement are kept only when most of CONFIRM_RUNS runs agree.
+// Flaky aspects of a measurement are kept only when most of CONFIRM_RUNS runs agree. The re-measures stop as soon as every
+// flagged aspect has its majority, unless one is `unresolved`: the undecided rows are built from all the re-measures.
 const confirm = async (first, aspects, rerun) => {
     const flagged = Object.entries(aspects).filter(([, has]) => has(first));
     if (!flagged.length)
         return [];
     const later = [];
-    for (let i = 1; i < CONFIRM_RUNS; i++)
+    const confirmed = () => !flagged.some(([name]) => name === 'unresolved') && flagged.every(([, has]) => 1 + later.filter((r) => r && has(r)).length >= CONFIRM_MAJORITY);
+    for (let i = 1; i < CONFIRM_RUNS && !confirmed(); i++)
         later.push(await rerun());
     for (const [name, has] of flagged) {
         const hits = 1 + later.filter((r) => r && has(r)).length;
@@ -177,10 +179,11 @@ export const audit = async (pageOrUrl, o = {}) => {
         };
         let scroll = await scrollOnce();
         if (scroll.long.length) {
-            const later = [];
-            for (let i = 1; i < CONFIRM_RUNS; i++)
-                later.push(await scrollOnce());
-            if (1 + later.filter((r) => r.long.length).length < CONFIRM_MAJORITY)
+            let hits = 1;
+            for (let i = 1; i < CONFIRM_RUNS && hits < CONFIRM_MAJORITY; i++)
+                if ((await scrollOnce()).long.length)
+                    hits++;
+            if (hits < CONFIRM_MAJORITY)
                 scroll = { ...scroll, long: [] };
         }
         const hiddenNormally = new Set(await page.evaluate(invisibleContent));

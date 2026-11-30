@@ -14,6 +14,7 @@ import {
   PIXEL_BLOCK_PX,
   PIXEL_CHANNEL_TOLERANCE,
   PIXEL_MIN_BLOCKS,
+  RELOAD_QUIET_MS,
   RELOAD_WAIT_MS,
   SETTLE_MAX_MS,
   TRACE_MIN_SIZE_PX,
@@ -232,6 +233,31 @@ const loadedUrls = new WeakMap<Page, Set<string>>();
 // Loads `url` fresh (never reload: a probe may have navigated) and checks where it landed: after
 // the load, after --wait-for and after the hydration wait, because a session check or a router
 // redirects from script, after the response.
+// Resolves once the DOM has not changed for `quietMs`, or after `maxMs`, whichever comes first. A page whose context goes away
+// meanwhile (a client-side navigation) simply stops the wait: the caller checks where it landed.
+const domQuiet = (page: Page, quietMs: number, maxMs: number) =>
+  page
+    .evaluate(
+      ([quiet, max]) =>
+        new Promise<void>((resolve) => {
+          let timer = setTimeout(done, quiet);
+          const cap = setTimeout(done, max);
+          const observer = new MutationObserver(() => {
+            clearTimeout(timer);
+            timer = setTimeout(done, quiet);
+          });
+          observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+          function done() {
+            observer.disconnect();
+            clearTimeout(timer);
+            clearTimeout(cap);
+            resolve();
+          }
+        }),
+      [quietMs, maxMs],
+    )
+    .catch(() => {});
+
 export const load = async (page: Page, url: string, { waitFor, allowRedirect = false }: { waitFor?: string; allowRedirect?: boolean } = {}) => {
   const response = await page.goto(url, { waitUntil: 'load', timeout: NAV_TIMEOUT_MS });
   if (response && response.status() >= 400) throw new AuditError(`${url} answered HTTP ${response.status()}`);
@@ -262,7 +288,8 @@ export const load = async (page: Page, url: string, { waitFor, allowRedirect = f
   // The first load of a URL gets the full hydration wait; the probes' reloads of it a short one,
   // then until its own entrance animations have finished.
   const reload = loadedUrls.get(page)?.has(url);
-  await page.waitForTimeout(reload ? RELOAD_WAIT_MS : HYDRATION_WAIT_MS);
+  if (reload) await domQuiet(page, RELOAD_QUIET_MS, RELOAD_WAIT_MS);
+  else await page.waitForTimeout(HYDRATION_WAIT_MS);
   await page
     .evaluate(
       (cap) =>
