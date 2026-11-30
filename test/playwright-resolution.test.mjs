@@ -59,3 +59,19 @@ test('audit(page) refuses a page whose Playwright cannot remove the tracer it in
   assert.equal(calls.length, 1, 'only the probe was added');
   assert.equal(calls[0].replace(/\s+/g, ''), '()=>{}', 'the tracer was never added');
 });
+
+test('audit(url) with no Chromium installed names the command that installs it', async () => {
+  const root = fakeProject(
+    `module.exports = { chromium: { launch: async () => { throw new Error(${JSON.stringify("browserType.launch: Executable doesn't exist at /x/chrome")}); } } };`,
+    '1.59.0',
+  );
+  const before = process.env.PLAYWRIGHT_ROOT;
+  process.env.PLAYWRIGHT_ROOT = root;
+  try {
+    const { audit } = await import('../skills/motion-audit/scripts/lib/index.mjs');
+    await assert.rejects(() => audit('http://127.0.0.1:1/'), /run `npx playwright install chromium`/);
+  } finally {
+    if (before === undefined) delete process.env.PLAYWRIGHT_ROOT;
+    else process.env.PLAYWRIGHT_ROOT = before;
+  }
+});

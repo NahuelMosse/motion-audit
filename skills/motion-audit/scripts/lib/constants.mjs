@@ -32,9 +32,13 @@ export const WAIT_FOR_TIMEOUT_MS = 15000;
 // of the same URL (probes reload the page) wait RELOAD_WAIT_MS.
 export const HYDRATION_WAIT_MS = 800;
 export const RELOAD_WAIT_MS = 250;
+// Calibration holds the pointer over the probe button, and off it, for this long per step.
+export const CALIBRATION_STEP_MS = 150;
 // Controls that show up later than this after a load are not "late": the audit waits this long
 // before it counts the controls again, and a larger count means the first count was incomplete.
 export const RECOUNT_AFTER_MS = 3000;
+// After a gesture navigated the page (a failed evaluation), the audit waits this long for the navigation to settle.
+export const NAVIGATION_SETTLE_MS = 400;
 // A gesture lasts until the page is still: no running CSS or WAAPI animation on the element or its
 // subtree, and no change of position, size, opacity, transform or colour for SETTLE_QUIET_MS, but at
 // least SETTLE_MIN_MS (a transition starts on the next frame) and at most SETTLE_MAX_MS.

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `audit(url)` and the CLI fail with a clear message and the command to run (`npx playwright install chromium`) when
+  Playwright's Chromium is not installed, instead of Playwright's raw "Executable doesn't exist".
+- Internal: the browser launch, the cleanup and the frame-noise calibration are separate functions of `audit.mts`, and the
+  remaining fixed waits (400 ms after a navigating gesture, 150 ms calibration steps) are named in `constants.mts`.
 - Coverage: `npm run test:coverage` (c8 over the unit tests) fails below the measured floor of 55% lines, 87% branches and
   62% functions; CI runs it on Linux with Node 24. New browser tests run the page scripts (`reachability`,
   `describeElement`, `cssPath`, `denyReason`, `ungatedHoverMotion`, `hasReducedMotionRule`, `invisibleContent`,
