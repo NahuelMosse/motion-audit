@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["../src/**/*.mts", "./**/*.mts", "./helpers/page-globals.d.ts"],
+  "exclude": ["./fixtures"]
+}
