@@ -69,7 +69,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p test/tsconfig.json"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.10",
     "@playwright/test": "^1.59",
     "@types/node": "^22.20.5",
     "c8": "12.0.0",
